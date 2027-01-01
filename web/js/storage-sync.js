@@ -22,31 +22,40 @@ window.StorageSync = (function () {
 
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
+  function getBuiltInFbDefaults() {
+    const d = (window.FirebaseSyncAdapter && window.FirebaseSyncAdapter.DEFAULT_FIREBASE_CONFIG) || {};
+    return {
+      fbApiKey: d.apiKey || '',
+      fbAuthDomain: d.authDomain || '',
+      fbDatabaseUrl: d.databaseURL || '',
+      fbProjectId: d.projectId || ''
+    };
+  }
+
   function loadDeviceMeta() {
+    const fbDefaults = getBuiltInFbDefaults();
     try {
       const raw = localStorage.getItem(LOCAL_META_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.deviceId) {
-          return Object.assign({
-            fbApiKey: '',
-            fbAuthDomain: '',
-            fbDatabaseUrl: '',
-            fbProjectId: '',
-            localOnlyApiKey: ''
-          }, parsed);
+          const merged = Object.assign({ localOnlyApiKey: '' }, fbDefaults, parsed);
+          if (!merged.fbDatabaseUrl || !merged.fbApiKey) {
+            Object.assign(merged, fbDefaults);
+            saveDeviceMeta(merged);
+          }
+          return merged;
         }
       }
     } catch (e) {}
-    const fresh = {
-      deviceId: 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
-      deviceName: isMobileDevice ? '手機端' : '電腦端',
-      fbApiKey: '',
-      fbAuthDomain: '',
-      fbDatabaseUrl: '',
-      fbProjectId: '',
-      localOnlyApiKey: ''
-    };
+    const fresh = Object.assign(
+      {
+        deviceId: 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+        deviceName: isMobileDevice ? '手機端' : '電腦端',
+        localOnlyApiKey: ''
+      },
+      fbDefaults
+    );
     saveDeviceMeta(fresh);
     return fresh;
   }

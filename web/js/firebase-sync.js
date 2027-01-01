@@ -4,6 +4,15 @@
 
 window.FirebaseSyncAdapter = (function () {
   const FB_SDK_BASE = 'https://www.gstatic.com/firebasejs/10.14.1';
+  const DEFAULT_FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyCMmFwva9ppeHphJog8fbe8GFP5eWRF4xA',
+    authDomain: 'lingoread-98700.firebaseapp.com',
+    databaseURL: 'https://lingoread-98700-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'lingoread-98700',
+    storageBucket: 'lingoread-98700.firebasestorage.app',
+    messagingSenderId: '967455471351',
+    appId: '1:967455471351:web:773583fb3a81d914ae85f2'
+  };
   let sdkLoadPromise = null;
   let fbApp = null;
   let fbAuth = null;
@@ -532,6 +541,7 @@ window.FirebaseSyncAdapter = (function () {
   }
 
   return {
+    DEFAULT_FIREBASE_CONFIG,
     parseFirebaseInput,
     initProject,
     signInWithGoogle,

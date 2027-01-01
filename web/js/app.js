@@ -705,6 +705,11 @@
     const meta = StorageSync.getDeviceMeta();
     const base = preferBaseUrl ||
       (window.location.hostname.endsWith('github.io') ? (window.location.origin + window.location.pathname) : CLOUD_PWA_URL);
+    const defCfg = (window.FirebaseSyncAdapter && window.FirebaseSyncAdapter.DEFAULT_FIREBASE_CONFIG) || {};
+    // If using the built-in default Firebase project, the clean cloud URL itself already has it pre-configured!
+    if (meta.fbDatabaseUrl === defCfg.databaseURL && meta.fbApiKey === defCfg.apiKey) {
+      return base.split('#')[0];
+    }
     if (meta.fbDatabaseUrl && meta.fbApiKey && window.FirebaseSyncAdapter) {
       return FirebaseSyncAdapter.buildMobileSetupUrl(base, {
         databaseURL: meta.fbDatabaseUrl,
@@ -1349,21 +1354,22 @@
     });
 
     $('disconnectFbBtn')?.addEventListener('click', async () => {
-      if (!confirm('確定要清除此裝置上的 Firebase 專案連線設定並登出嗎？（本地書籍與生字仍會保留）')) return;
+      const defCfg = (window.FirebaseSyncAdapter && window.FirebaseSyncAdapter.DEFAULT_FIREBASE_CONFIG) || {};
       await StorageSync.signOutGoogle();
       StorageSync.updateDeviceMeta({
-        fbDatabaseUrl: '',
-        fbApiKey: '',
-        fbAuthDomain: '',
-        fbProjectId: ''
+        fbDatabaseUrl: defCfg.databaseURL || '',
+        fbApiKey: defCfg.apiKey || '',
+        fbAuthDomain: defCfg.authDomain || '',
+        fbProjectId: defCfg.projectId || ''
       });
-      $('fbDatabaseUrlInput').value = '';
-      $('fbApiKeyInput').value = '';
-      $('fbAuthDomainInput').value = '';
+      await StorageSync.initFirebaseProject();
+      $('fbDatabaseUrlInput').value = defCfg.databaseURL || '';
+      $('fbApiKeyInput').value = defCfg.apiKey || '';
+      $('fbAuthDomainInput').value = defCfg.authDomain || '';
       $('fbRawConfigInput').value = '';
       renderGoogleAuthCardState();
       await refreshSyncModalQr();
-      showToast('已清除 Firebase 專案設定');
+      showToast('✅ 已還原為內建的預設 Firebase 雲端設定');
     });
 
     $('exportBackupJsonBtn').addEventListener('click', () => {
