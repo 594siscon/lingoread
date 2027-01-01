@@ -332,47 +332,77 @@
     </div>
   </div>
 
-  <!-- Modal 2: Computer & Mobile Sync Center -->
+      <!-- Modal 2: Computer & Mobile Firebase Real-Time Sync Center -->
   <div class="modal-backdrop" id="syncModal">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>電腦 × 手機無縫同步中心</h2>
+        <h2>🔥 Firebase 電腦 × 手機即時同步中心</h2>
         <button class="mini-btn" data-close-modal="syncModal">✕</button>
       </div>
 
       <div class="form-group">
-        <label>裝置識別名稱（方便辨識最後閱讀進度來自電腦或手機）</label>
-        <input type="text" id="deviceNameInput" class="form-input" placeholder="例如：我的澳門桌機 / iPhone" />
+        <label>本裝置識別名稱（方便辨識最後閱讀進度來自電腦或手機）</label>
+        <input type="text" id="deviceNameInput" class="form-input" placeholder="例如：澳門電腦端 / 我的 iPhone" />
       </div>
 
+      <!-- Primary: Firebase Realtime Database Cloud Sync -->
       <div class="modal-card-section">
-        <div class="section-title">📱 方式一：同 Wi-Fi 掃碼即時同步（免帳號、毫秒級同步）</div>
-        <div class="section-desc">
-          電腦執行 <code>啟動閱讀器.bat</code> 後，請將手機連上與電腦<strong>相同的 Wi-Fi</strong>，用手機相機掃描下方 QR Code 即可雙向同步所有書籍、進度、譯文快取與生字本：
+        <div class="section-title">☁️ Firebase 跨網即時同步（4G / 5G / Wi-Fi 毫秒級雙向同步）</div>
+        <div class="section-desc" style="margin-bottom:10px;">
+          只要在電腦設定一次 Firebase Realtime Database，手機掃描下方自動產生的<strong>配對 QR Code</strong> 即可免打字綁定，無論在澳門街頭用 4G/5G 或在家皆可即時同步書籍、閱讀進度、譯文快取與生字本！
+        </div>
+
+        <details style="margin-bottom:12px;padding:10px 12px;background:var(--bg-elevated);border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;line-height:1.6;">
+          <summary style="cursor:pointer;font-weight:700;color:var(--accent);">📖 2 分鐘免費取得 Firebase 資料庫網址教學（澳門免綁卡、免 VPN）</summary>
+          <ol style="margin:8px 0 4px;padding-left:18px;color:var(--text-secondary);">
+            <li>前往 <code>console.firebase.google.com</code> 點擊「建立專案 / 新增專案」（免費 Spark 方案）。</li>
+            <li>左側選單點 <strong>建置 (Build) → Realtime Database → 建立資料庫</strong>（伺服器地區推薦選 <strong>Singapore 新加坡</strong>，澳門連線最快），安全規則先選「<strong>以測試模式啟動 (Start in test mode)</strong>」。</li>
+            <li>複製畫面頂端的網址（形如 <code>https://xxx-default-rtdb.asia-southeast1.firebasedatabase.app</code>），或直接複製整段 <code>firebaseConfig</code> 程式碼貼入下方第一格，系統會自動解析！</li>
+            <li>若日後想設為永久安全規則，可在 Firebase 開啟 <strong>Authentication → 匿名 (Anonymous)</strong>，並將規則設為 <code>{ "rules": { ".read": "auth != null", ".write": "auth != null" } }</code>，再把 Web API Key 一併填入即可。</li>
+          </ol>
+        </details>
+
+        <div class="form-group">
+          <label>Firebase Realtime Database 網址（亦可直接貼上整段 <code>firebaseConfig</code> 自動解析）</label>
+          <input type="text" id="fbDatabaseUrlInput" class="form-input" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app" />
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="form-group">
+            <label>自訂同步配對密碼（電腦手機需一致）</label>
+            <input type="text" id="fbRoomPasscodeInput" class="form-input" placeholder="例如：macau-888" />
+          </div>
+          <div class="form-group">
+            <label>Web API Key（選填，開啟匿名驗證時使用）</label>
+            <input type="password" id="fbApiKeyInput" class="form-input" placeholder="AIzaSy... (測試模式可留空)" />
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="icon-btn primary" id="saveAndTriggerSyncBtn">🔥 連接 Firebase 並立即同步</button>
+          <button class="icon-btn" id="copyFbPairLinkBtn">🔗 複製手機一鍵配對連結</button>
+          <button class="icon-btn" id="disconnectFbBtn" style="color:var(--danger);">中斷連線</button>
+        </div>
+      </div>
+
+      <!-- One-Scan Mobile Pairing QR Code -->
+      <div class="modal-card-section">
+        <div class="section-title" id="qrSectionTitle">📱 手機相機一掃自動配對同步</div>
+        <div class="section-desc" id="qrSectionDesc">
+          連接 Firebase 後，下方 QR Code 會自動內嵌您的配對設定（指向雲端版 <code>594siscon.github.io/lingoread</code>），手機一掃免打字即可完成配對！
         </div>
         <div class="qr-box" id="lanQrContainer">
           <div id="lanQrSvgBox"></div>
-          <div id="lanUrlText" class="qr-url-caption">偵測區網網址中...</div>
+          <div id="lanUrlText" class="qr-url-caption" style="word-break:break-all;text-align:center;max-width:340px;">偵測同步網址中...</div>
         </div>
         <div id="lanIpSelectorWrap" style="font-size:12.5px;color:var(--text-secondary);text-align:center;"></div>
       </div>
 
-      <div class="modal-card-section" style="margin-bottom:0;">
-        <div class="section-title">☁️ 方式二：出門在外 4G/5G 跨網同步（免費 GitHub Gist 私密雲端）</div>
-        <div class="section-desc" style="margin-bottom:10px;">
-          若搭配雲端網址 <code>594siscon.github.io/lingoread</code> 出門使用，可填入免費的 GitHub Personal Access Token（勾選 <code>gist</code> 權限，澳門免 VPN 直連），即可跨外網同步書櫃、進度與生字本：
-        </div>
-        <div class="form-group">
-          <label>GitHub Personal Access Token (選填)</label>
-          <input type="password" id="gistTokenInput" class="form-input" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
-        </div>
-        <div class="form-group" style="margin-bottom:10px;">
-          <label>Gist ID（首次留空會自動建立專屬私密 Gist，之後將此 ID 填入手機即可配對）</label>
-          <input type="text" id="gistIdInput" class="form-input" placeholder="留空自動建立，或貼上既有 Gist ID" />
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="icon-btn primary" id="saveAndTriggerSyncBtn">儲存並立即同步</button>
-          <button class="icon-btn" id="exportBackupJsonBtn">匯出同步備份 (.json)</button>
+      <!-- Backup Export / Import -->
+      <div class="modal-card-section" style="margin-bottom:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+        <div style="font-size:12.5px;color:var(--text-secondary);">離線手動備份：亦可匯出完整資料包 (.json)</div>
+        <div style="display:flex;gap:8px;">
+          <button class="icon-btn" id="exportBackupJsonBtn">匯出備份 (.json)</button>
           <label class="icon-btn" style="cursor:pointer;">
             匯入備份檔
             <input type="file" id="importBackupJsonInput" accept=".json" hidden />
@@ -475,6 +505,7 @@
   <script src="./js/parsers.js"></script>
   <script src="./js/qrcode.js"></script>
   <script src="./js/translator.js"></script>
+  <script src="./js/firebase-sync.js"></script>
   <script src="./js/storage-sync.js"></script>
   <script src="./js/app.js"></script>
 </body>

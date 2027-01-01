@@ -6,12 +6,12 @@
 
 1. 在電腦資料夾中雙擊執行 **`啟動閱讀器.bat`**（或直接執行 **`ReaderServer.exe`**）。
 2. 電腦瀏覽器會自動開啟 `http://localhost:8787`。
-3. **手機同步連線**：
-   - 將手機連上與電腦**相同的 Wi-Fi**。
-   - 點擊網頁右上角 **「同步就緒」** 按鈕，用手機相機掃描畫面上的 **QR Code** 即可開啟閱讀器並雙向同步！
-   - 在手機 Safari（iOS）或 Chrome（Android）點選 **「加入主畫面」**，即可像原生 App 一樣全螢幕閱讀並支援離線快取。
-4. **出門在外 4G/5G 跨網同步（選用）**：
-   - 在「同步中心」填入免費的 GitHub Personal Access Token（僅需勾選 `gist` 權限，澳門免 VPN 直連），即可透過私密 Gist 在外網跨電腦與手機同步書櫃、閱讀進度、譯文快取與生字本。
+3. **🔥 Firebase 電腦 × 手機跨網即時同步（推薦，支援 4G / 5G / Wi-Fi 毫秒級同步）**：
+   - 前往 `console.firebase.google.com` 建立免費專案 → 左側 **Build → Realtime Database → 建立資料庫**（推薦選 Singapore 新加坡節點，先選測試模式啟用）。
+   - 在電腦端點選閱讀器右上角同步按鈕，貼入 `databaseURL`（或整段 `firebaseConfig` 自動解析）並設定一組配對密碼，按 **「連接 Firebase 並立即同步」**。
+   - 用手機直接掃描畫面上自動產生的 **「手機一掃自動配對 QR Code」**，手機開啟雲端版 PWA (`https://594siscon.github.io/lingoread/`) 即自動完成配對，免在手機打字！
+4. **🏠 同 Wi-Fi 本地伺服器直連（免外部帳號備用方案）**：
+   - 在電腦執行 `啟動閱讀器.bat` 後，同一個 Wi-Fi 下的手機亦可直接連入電腦區網網址雙向同步。
 
 ## 二、核心功能
 

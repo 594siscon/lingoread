@@ -1,5 +1,6 @@
-// LingoRead Storage & Cross-Device Synchronization Engine
-// Combines: IndexedDB Offline Store + LAN Server Real-time Sync (/api/sync) + GitHub Gist 4G/5G Cloud Sync
+// LingoRead Storage & Cross-Device Synchronization Engine (v5 Firebase Real-Time Edition)
+// Primary Cloud Sync: Firebase Realtime Database (WebSocket real-time PC <-> Phone sync over 4G/5G/Wi-Fi)
+// Also supports: Local Wi-Fi ReaderServer.exe & JSON Backup
 
 window.StorageSync = (function () {
   const DB_NAME = 'LingoReadSyncDB';
@@ -11,9 +12,12 @@ window.StorageSync = (function () {
   let syncTimer = null;
   let isSyncing = false;
   let lanServerAvailable = false;
+  let firebaseOnline = false;
   let lanInfo = null;
   let statusListeners = [];
   let remoteProgressListeners = [];
+  let remoteDataChangeListeners = [];
+  const pendingBookDownloads = new Set();
 
   const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
@@ -22,12 +26,26 @@ window.StorageSync = (function () {
       const raw = localStorage.getItem(LOCAL_META_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.deviceId) return parsed;
+        if (parsed && parsed.deviceId) {
+          return Object.assign({
+            fbDatabaseUrl: '',
+            fbApiKey: '',
+            fbProjectId: '',
+            fbRoomPasscode: 'macau-reader',
+            gistToken: '',
+            gistId: '',
+            localOnlyApiKey: ''
+          }, parsed);
+        }
       }
     } catch (e) {}
     const fresh = {
       deviceId: 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
       deviceName: isMobileDevice ? '手機端' : '電腦端',
+      fbDatabaseUrl: '',
+      fbApiKey: '',
+      fbProjectId: '',
+      fbRoomPasscode: 'macau-reader',
       gistToken: '',
       gistId: '',
       localOnlyApiKey: ''
@@ -69,7 +87,9 @@ window.StorageSync = (function () {
           theme: 'sepia',
           fontFamily: 'serif',
           fontSize: 19,
-          lineHeight: 1.8,
+          lineHeight: 1.85,
+          pageWidth: '780px',
+          textAlign: 'justify',
           updatedAt: 1735689600000
         }
       }
@@ -120,7 +140,6 @@ window.StorageSync = (function () {
       } catch (_) {}
     }
 
-    // Restore non-synced API key if user opted out of API key sync
     const prof = getSettings();
     if (!prof.syncApiKey && deviceMeta.localOnlyApiKey) {
       prof.aiApiKey = deviceMeta.localOnlyApiKey;
@@ -146,7 +165,6 @@ window.StorageSync = (function () {
     }
   }
 
-  // Merge remote collection into local state using per-item updatedAt timestamps
   function mergeRemoteIntoLocal(remote) {
     if (!remote || typeof remote !== 'object') return false;
     let changed = false;
@@ -157,8 +175,15 @@ window.StorageSync = (function () {
       if (!remCol || typeof remCol !== 'object') continue;
       if (!state[col]) state[col] = {};
 
-      for (const [k, remItem] of Object.entries(remCol)) {
+      for (const [rawKey, remItem] of Object.entries(remCol)) {
         if (!remItem || typeof remItem !== 'object') continue;
+        // Resolve canonical key (important for Firebase sanitized keys)
+        const k =
+          col === 'translations' && remItem.key ? remItem.key :
+          col === 'progress' && remItem.bookId ? remItem.bookId :
+          (col === 'books' || col === 'vocab') && remItem.id ? remItem.id :
+          rawKey;
+
         const locItem = state[col][k];
         const remTs = Number(remItem.updatedAt || 0);
         const locTs = locItem ? Number(locItem.updatedAt || 0) : -1;
@@ -173,7 +198,6 @@ window.StorageSync = (function () {
             }
           }
           if (col === 'progress' && remItem.deviceId && remItem.deviceId !== deviceMeta.deviceId) {
-            // Notify UI that another device (e.g. phone or PC) has newer reading progress
             const hasDiff =
               !locItem ||
               locItem.chapterIndex !== remItem.chapterIndex ||
@@ -194,21 +218,97 @@ window.StorageSync = (function () {
     return changed;
   }
 
-  function buildOutgoingPayload(stripChaptersForGistIfHuge = false) {
-    const copy = JSON.parse(JSON.stringify(state));
-    if (copy.settings && copy.settings.profile && !copy.settings.profile.syncApiKey) {
-      copy.settings.profile.aiApiKey = '';
-    }
-    if (stripChaptersForGistIfHuge) {
-      const approxSize = JSON.stringify(copy).length;
-      // GitHub Gist single file handles up to several MB easily, cap huge >8MB blobs gracefully
-      if (approxSize > 8 * 1024 * 1024) {
-        for (const b of Object.values(copy.books)) {
-          if (b && b.chapters && JSON.stringify(b.chapters).length > 1500000) {
-            delete b.chapters;
+  // Handle real-time push events from Firebase WebSocket listeners
+  async function handleFirebaseRealtimeEvent(collectionName, val) {
+    if (!val || typeof val !== 'object') return;
+
+    if (collectionName === 'books_meta') {
+      let metaChanged = false;
+      for (const meta of Object.values(val)) {
+        if (!meta || !meta.id) continue;
+        const locBook = state.books[meta.id];
+        const remTs = Number(meta.updatedAt || 0);
+        const locTs = locBook ? Number(locBook.updatedAt || 0) : -1;
+
+        if (meta.deleted && (!locBook || !locBook.deleted)) {
+          state.books[meta.id] = { id: meta.id, deleted: true, updatedAt: remTs };
+          metaChanged = true;
+        } else if (!meta.deleted && (!locBook || !locBook.chapters || remTs > locTs)) {
+          if (!pendingBookDownloads.has(meta.id)) {
+            pendingBookDownloads.add(meta.id);
+            FirebaseSyncAdapter.fetchBookChapters(meta.id)
+              .then(async (chapters) => {
+                if (chapters) {
+                  state.books[meta.id] = Object.assign({}, meta, { chapters });
+                  await persistLocalState();
+                  notifyRemoteDataChanged('books');
+                }
+              })
+              .finally(() => pendingBookDownloads.delete(meta.id));
           }
         }
       }
+      if (metaChanged) {
+        await persistLocalState();
+        notifyRemoteDataChanged('books');
+      }
+      return;
+    }
+
+    const patch = {};
+    patch[collectionName] = val;
+    const updated = mergeRemoteIntoLocal(patch);
+    if (updated) {
+      await persistLocalState();
+      notifyRemoteDataChanged(collectionName);
+    }
+  }
+
+  function hasFirebaseConfigured() {
+    return Boolean(deviceMeta.fbDatabaseUrl && deviceMeta.fbDatabaseUrl.trim());
+  }
+
+  async function initFirebaseConnection() {
+    if (!hasFirebaseConfigured() || !window.FirebaseSyncAdapter) {
+      firebaseOnline = false;
+      if (window.FirebaseSyncAdapter) window.FirebaseSyncAdapter.disconnect();
+      return false;
+    }
+
+    await FirebaseSyncAdapter.connect(
+      {
+        databaseURL: deviceMeta.fbDatabaseUrl,
+        apiKey: deviceMeta.fbApiKey,
+        projectId: deviceMeta.fbProjectId,
+        roomPasscode: deviceMeta.fbRoomPasscode || 'macau-reader'
+      },
+      {
+        onRemoteChange: handleFirebaseRealtimeEvent,
+        onConnectionState: (isOnline) => {
+          firebaseOnline = isOnline;
+          refreshStatusBadge();
+        }
+      }
+    );
+    return true;
+  }
+
+  function refreshStatusBadge() {
+    if (firebaseOnline) {
+      emitStatus('online', 'Firebase 即時同步中');
+    } else if (hasFirebaseConfigured()) {
+      emitStatus('syncing', 'Firebase 連線中...');
+    } else if (lanServerAvailable) {
+      emitStatus('online', 'Wi-Fi 區網已同步');
+    } else {
+      emitStatus('offline', '點此設定 Firebase 同步');
+    }
+  }
+
+  function buildOutgoingPayload() {
+    const copy = JSON.parse(JSON.stringify(state));
+    if (copy.settings && copy.settings.profile && !copy.settings.profile.syncApiKey) {
+      copy.settings.profile.aiApiKey = '';
     }
     return copy;
   }
@@ -230,7 +330,7 @@ window.StorageSync = (function () {
   }
 
   async function syncWithLanServer() {
-    const payload = buildOutgoingPayload(false);
+    const payload = buildOutgoingPayload();
     const res = await fetch('/api/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -244,120 +344,60 @@ window.StorageSync = (function () {
     return updated;
   }
 
-  async function syncWithGitHubGist() {
-    const token = (deviceMeta.gistToken || '').trim();
-    if (!token) return false;
-
-    const headers = {
-      'Accept': 'application/vnd.github+json',
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    };
-
-    let gistId = (deviceMeta.gistId || '').trim();
-    let changedLocal = false;
-
-    if (gistId) {
-      const getRes = await fetch(`https://api.github.com/gists/${gistId}`, { headers });
-      if (!getRes.ok) throw new Error(`讀取 GitHub Gist 失敗 (${getRes.status})`);
-      const gistData = await getRes.json();
-      const fileObj = gistData.files && gistData.files['lingoread-sync.json'];
-      if (fileObj && fileObj.content) {
-        try {
-          const remoteState = JSON.parse(fileObj.content);
-          changedLocal = mergeRemoteIntoLocal(remoteState);
-        } catch (_) {}
-      }
-
-      const outgoing = buildOutgoingPayload(true);
-      const patchRes = await fetch(`https://api.github.com/gists/${gistId}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          description: 'LingoRead Cross-Device Reader Sync Data',
-          files: {
-            'lingoread-sync.json': {
-              content: JSON.stringify(outgoing)
-            }
-          }
-        })
-      });
-      if (!patchRes.ok) throw new Error(`更新 GitHub Gist 失敗 (${patchRes.status})`);
-    } else {
-      const outgoing = buildOutgoingPayload(true);
-      const createRes = await fetch('https://api.github.com/gists', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          description: 'LingoRead Cross-Device Reader Sync Data',
-          public: false,
-          files: {
-            'lingoread-sync.json': {
-              content: JSON.stringify(outgoing)
-            }
-          }
-        })
-      });
-      if (!createRes.ok) throw new Error(`建立私密 Gist 失敗 (${createRes.status})，請確認 Token 具備 gist 權限`);
-      const created = await createRes.json();
-      deviceMeta.gistId = created.id;
-      saveDeviceMeta(deviceMeta);
-    }
-
-    if (changedLocal) await persistLocalState();
-    return changedLocal;
-  }
-
   async function syncNow() {
     if (isSyncing) return false;
     isSyncing = true;
     emitStatus('syncing', '同步中...');
 
     let anyLocalUpdate = false;
-    let syncedChannel = '';
 
     try {
-      // Channel 1: Local Wi-Fi Sync Server
+      // Primary: Firebase Realtime Database Bidirectional Reconciliation
+      if (hasFirebaseConfigured() && window.FirebaseSyncAdapter) {
+        await initFirebaseConnection();
+        await FirebaseSyncAdapter.reconcileAll(state, async (remoteData) => {
+          const changed = mergeRemoteIntoLocal(remoteData);
+          if (changed) {
+            anyLocalUpdate = true;
+            await persistLocalState();
+          }
+        });
+        firebaseOnline = true;
+      }
+
+      // Secondary: Local Wi-Fi Sync Server (if running on localhost/LAN)
       try {
         const lanChanged = await syncWithLanServer();
         if (lanChanged) anyLocalUpdate = true;
-        syncedChannel = 'Wi-Fi 已同步';
-      } catch (e) {
+      } catch (_) {
         lanServerAvailable = false;
       }
 
-      // Channel 2: GitHub Gist Cloud Sync (if configured)
-      if (deviceMeta.gistToken && deviceMeta.gistToken.trim()) {
-        const gistChanged = await syncWithGitHubGist();
-        if (gistChanged) anyLocalUpdate = true;
-        syncedChannel = syncedChannel ? 'Wi-Fi + 雲端已同步' : '雲端已同步';
-      }
-
-      if (syncedChannel) {
-        emitStatus('online', syncedChannel);
-      } else {
-        emitStatus('offline', '離線本機儲存');
-      }
+      refreshStatusBadge();
     } catch (err) {
-      emitStatus('offline', '同步錯誤: ' + err.message);
+      emitStatus('offline', 'Firebase 同步錯誤');
       throw err;
     } finally {
       isSyncing = false;
     }
 
+    if (anyLocalUpdate) {
+      notifyRemoteDataChanged('all');
+    }
     return anyLocalUpdate;
   }
 
-  function scheduleSync(delayMs = 1400) {
+  function scheduleLanSync(delayMs = 1500) {
+    if (!lanServerAvailable) return;
     if (syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
-      syncNow().catch(() => {});
+      syncWithLanServer().catch(() => {});
     }, delayMs);
   }
 
   function emitStatus(stateCode, label) {
     for (const fn of statusListeners) {
-      try { fn({ stateCode, label, lanServerAvailable, lanInfo }); } catch (_) {}
+      try { fn({ stateCode, label, lanServerAvailable, firebaseOnline, lanInfo }); } catch (_) {}
     }
   }
 
@@ -369,7 +409,13 @@ window.StorageSync = (function () {
     }
   }
 
-  // Public State Operations
+  function notifyRemoteDataChanged(scope) {
+    for (const fn of remoteDataChangeListeners) {
+      try { fn(scope); } catch (_) {}
+    }
+  }
+
+  // Public State Operations (Instant Incremental Push to Firebase!)
   function getBooks() {
     return Object.values(state.books)
       .filter((b) => b && !b.deleted)
@@ -385,13 +431,20 @@ window.StorageSync = (function () {
     book.updatedAt = Date.now();
     state.books[book.id] = book;
     await persistLocalState();
-    scheduleSync(600);
+    if (hasFirebaseConfigured() && FirebaseSyncAdapter.isConfigured()) {
+      FirebaseSyncAdapter.pushBook(book).catch(() => {});
+    }
+    scheduleLanSync(600);
   }
 
   async function deleteBook(bookId) {
-    state.books[bookId] = { id: bookId, deleted: true, updatedAt: Date.now() };
+    const tombstone = { id: bookId, deleted: true, updatedAt: Date.now() };
+    state.books[bookId] = tombstone;
     await persistLocalState();
-    scheduleSync(600);
+    if (hasFirebaseConfigured() && FirebaseSyncAdapter.isConfigured()) {
+      FirebaseSyncAdapter.pushBook(tombstone).catch(() => {});
+    }
+    scheduleLanSync(600);
   }
 
   function getProgress(bookId) {
@@ -406,7 +459,7 @@ window.StorageSync = (function () {
   }
 
   async function saveProgress(bookId, chapterIndex, scrollPercent) {
-    state.progress[bookId] = {
+    const prog = {
       bookId,
       chapterIndex,
       scrollPercent: Math.round(scrollPercent * 10) / 10,
@@ -414,11 +467,15 @@ window.StorageSync = (function () {
       deviceId: deviceMeta.deviceId,
       updatedAt: Date.now()
     };
+    state.progress[bookId] = prog;
     if (state.books[bookId] && !state.books[bookId].deleted) {
       state.books[bookId].lastReadAt = Date.now();
     }
     await persistLocalState();
-    scheduleSync(1600);
+    if (hasFirebaseConfigured() && FirebaseSyncAdapter.isConfigured()) {
+      FirebaseSyncAdapter.pushProgress(prog).catch(() => {});
+    }
+    scheduleLanSync(1600);
   }
 
   function makeTransKey(bookId, chapterIndex, paraIndex, targetLang) {
@@ -432,14 +489,18 @@ window.StorageSync = (function () {
 
   async function saveCachedTranslation(bookId, chapterIndex, paraIndex, targetLang, text, engine) {
     const k = makeTransKey(bookId, chapterIndex, paraIndex, targetLang);
-    state.translations[k] = {
+    const item = {
       key: k,
       text,
       engine,
       updatedAt: Date.now()
     };
+    state.translations[k] = item;
     await persistLocalState();
-    scheduleSync(2000);
+    if (hasFirebaseConfigured() && FirebaseSyncAdapter.isConfigured()) {
+      FirebaseSyncAdapter.pushTranslation(item).catch(() => {});
+    }
+    scheduleLanSync(2000);
   }
 
   function getVocabList() {
@@ -450,7 +511,6 @@ window.StorageSync = (function () {
 
   async function addVocabItem({ word, meaning, context, bookTitle, language }) {
     const cleanWord = word.trim();
-    // Deduplicate by lowercase word if already saved
     let existingId = null;
     for (const v of Object.values(state.vocab)) {
       if (v && !v.deleted && v.word.toLowerCase() === cleanWord.toLowerCase()) {
@@ -460,7 +520,7 @@ window.StorageSync = (function () {
     }
     const now = Date.now();
     const id = existingId || ('voc-' + now.toString(36) + '-' + Math.random().toString(36).slice(2, 6));
-    state.vocab[id] = {
+    const item = {
       id,
       word: cleanWord,
       meaning,
@@ -470,15 +530,23 @@ window.StorageSync = (function () {
       createdAt: now,
       updatedAt: now
     };
+    state.vocab[id] = item;
     await persistLocalState();
-    scheduleSync(800);
-    return state.vocab[id];
+    if (hasFirebaseConfigured() && FirebaseSyncAdapter.isConfigured()) {
+      FirebaseSyncAdapter.pushVocabItem(item).catch(() => {});
+    }
+    scheduleLanSync(800);
+    return item;
   }
 
   async function deleteVocabItem(vocabId) {
-    state.vocab[vocabId] = { id: vocabId, deleted: true, updatedAt: Date.now() };
+    const tombstone = { id: vocabId, deleted: true, updatedAt: Date.now() };
+    state.vocab[vocabId] = tombstone;
     await persistLocalState();
-    scheduleSync(800);
+    if (hasFirebaseConfigured() && FirebaseSyncAdapter.isConfigured()) {
+      FirebaseSyncAdapter.pushVocabItem(tombstone).catch(() => {});
+    }
+    scheduleLanSync(800);
   }
 
   function getSettings() {
@@ -496,7 +564,10 @@ window.StorageSync = (function () {
       saveDeviceMeta(deviceMeta);
     }
     await persistLocalState();
-    scheduleSync(800);
+    if (hasFirebaseConfigured() && FirebaseSyncAdapter.isConfigured()) {
+      FirebaseSyncAdapter.pushSettingsProfile(current, current.syncApiKey !== false).catch(() => {});
+    }
+    scheduleLanSync(800);
     return current;
   }
 
@@ -510,30 +581,47 @@ window.StorageSync = (function () {
   }
 
   function exportFullStateJson() {
-    return JSON.stringify(buildOutgoingPayload(false), null, 2);
+    return JSON.stringify(buildOutgoingPayload(), null, 2);
   }
 
   async function importFullStateJson(jsonStr) {
     const parsed = JSON.parse(jsonStr);
     mergeRemoteIntoLocal(parsed);
     await persistLocalState();
-    scheduleSync(500);
+    syncNow().catch(() => {});
   }
 
   async function init() {
+    // Check if opened via One-Scan Mobile Firebase Pairing QR Code (#f=...)
+    if (window.location.hash && window.location.hash.includes('f=') && window.FirebaseSyncAdapter) {
+      const paired = FirebaseSyncAdapter.parsePairingHash(window.location.hash);
+      if (paired && paired.databaseURL) {
+        updateDeviceMeta({
+          fbDatabaseUrl: paired.databaseURL,
+          fbApiKey: paired.apiKey || '',
+          fbProjectId: paired.projectId || '',
+          fbRoomPasscode: paired.roomPasscode || 'macau-reader'
+        });
+        window.__JUST_PAIRED_FIREBASE__ = true;
+        try {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        } catch (_) {}
+      }
+    }
+
     await loadLocalState();
     await probeLanServer();
-    syncNow().catch(() => {});
 
-    // Auto periodic sync & tab wakeup sync for seamless PC <-> Phone handoff
-    setInterval(() => {
-      if (!document.hidden && (lanServerAvailable || (deviceMeta.gistToken && deviceMeta.gistToken.trim()))) {
-        syncNow().catch(() => {});
-      }
-    }, 15000);
+    if (hasFirebaseConfigured()) {
+      initFirebaseConnection()
+        .then(() => syncNow())
+        .catch(() => refreshStatusBadge());
+    } else {
+      syncNow().catch(() => refreshStatusBadge());
+    }
 
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) {
+      if (!document.hidden && (hasFirebaseConfigured() || lanServerAvailable)) {
         syncNow().catch(() => {});
       }
     });
@@ -543,9 +631,11 @@ window.StorageSync = (function () {
     init,
     syncNow,
     probeLanServer,
+    hasFirebaseConfigured,
     getLanInfo: () => lanInfo,
     onStatusChange: (fn) => statusListeners.push(fn),
     onRemoteProgress: (fn) => remoteProgressListeners.push(fn),
+    onRemoteDataChange: (fn) => remoteDataChangeListeners.push(fn),
     getBooks,
     getBook,
     saveBook,

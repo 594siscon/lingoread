@@ -687,41 +687,82 @@
   }
 
   // =========================================================================
-  // 5. Modals: Sync QR Code & Macau Free AI Settings
+  // 5. Modals: Firebase Real-Time Sync QR Code & Macau Free AI Settings
   // =========================================================================
-  async function openSyncModal() {
-    const meta = StorageSync.getDeviceMeta();
-    $('deviceNameInput').value = meta.deviceName || '';
-    $('gistTokenInput').value = meta.gistToken || '';
-    $('gistIdInput').value = meta.gistId || '';
-    $('syncModal').classList.add('open');
+  const CLOUD_PWA_URL = 'https://594siscon.github.io/lingoread/';
 
+  function buildActivePairingUrl(preferBaseUrl) {
+    const meta = StorageSync.getDeviceMeta();
+    const base = preferBaseUrl ||
+      (window.location.hostname.endsWith('github.io') ? (window.location.origin + window.location.pathname) : CLOUD_PWA_URL);
+    if (meta.fbDatabaseUrl && window.FirebaseSyncAdapter) {
+      return FirebaseSyncAdapter.buildPairingUrl(base, {
+        databaseURL: meta.fbDatabaseUrl,
+        apiKey: meta.fbApiKey || '',
+        projectId: meta.fbProjectId || '',
+        roomPasscode: meta.fbRoomPasscode || 'macau-reader'
+      });
+    }
+    return base;
+  }
+
+  async function refreshSyncModalQr() {
+    const meta = StorageSync.getDeviceMeta();
     const info = (await StorageSync.probeLanServer()) || StorageSync.getLanInfo();
+    const wrap = $('lanIpSelectorWrap');
+
+    if (meta.fbDatabaseUrl) {
+      const cloudPairUrl = buildActivePairingUrl(CLOUD_PWA_URL);
+      $('qrSectionTitle').textContent = '📱 手機一掃自動配對 Firebase（支援 4G / 5G / Wi-Fi 跨網即時同步）';
+      $('qrSectionDesc').innerHTML =
+        '請直接用手機相機掃描下方 QR Code：手機開啟後會<strong>自動寫入您的 Firebase 設定與配對密碼</strong>，無需手動輸入任何網址！';
+      renderQrForUrl(cloudPairUrl, '雲端自動配對 QR Code（建議掃描後於手機瀏覽器點「加入主畫面」）');
+
+      if (info && info.lanUrls && info.lanUrls.length > 0) {
+        const lanPairUrl = buildActivePairingUrl(info.lanUrls[0] + '/');
+        wrap.innerHTML =
+          `<button class="mini-btn" style="margin:3px;" id="pickCloudQrBtn">🌐 雲端 4G/5G 配對碼 (推薦)</button>` +
+          `<button class="mini-btn" style="margin:3px;" id="pickLanQrBtn">🏠 區網 Wi-Fi 配對碼 (${escapeHtml(info.lanUrls[0])})</button>`;
+        $('pickCloudQrBtn')?.addEventListener('click', () =>
+          renderQrForUrl(cloudPairUrl, '雲端自動配對 QR Code（支援外網 4G/5G 同步）')
+        );
+        $('pickLanQrBtn')?.addEventListener('click', () =>
+          renderQrForUrl(lanPairUrl, info.lanUrls[0])
+        );
+      } else {
+        wrap.textContent = `目前同步房間密碼：${meta.fbRoomPasscode || 'macau-reader'}（已加密雜湊隔離）`;
+      }
+      return;
+    }
+
+    // Fallback when Firebase is not yet configured: show LAN Wi-Fi URL or Cloud URL
+    $('qrSectionTitle').textContent = '📱 手機開啟閱讀器 QR Code';
+    $('qrSectionDesc').innerHTML =
+      '上方連接 Firebase 後，此 QR Code 將升級為「手機免打字自動配對碼」；未設定前仍可在同 Wi-Fi 下掃碼連線本地伺服器：';
     const isFileProtocol = window.location.protocol === 'file:';
     const urls = (info && info.lanUrls && info.lanUrls.length > 0)
       ? info.lanUrls
-      : (isFileProtocol ? ['http://localhost:8787'] : [window.location.origin]);
+      : (isFileProtocol ? ['http://localhost:8787'] : [window.location.origin + window.location.pathname]);
 
     renderQrForUrl(urls[0]);
-
-    const wrap = $('lanIpSelectorWrap');
-    if (urls.length > 1) {
-      wrap.innerHTML = '其他網路介面：' + urls
-        .map((u) => `<button class="mini-btn" style="margin:2px;" data-pick-lan="${escapeHtml(u)}">${escapeHtml(u)}</button>`)
-        .join('');
-      wrap.querySelectorAll('[data-pick-lan]').forEach((b) => {
-        b.addEventListener('click', () => renderQrForUrl(b.dataset.pickLan));
-      });
-    } else {
-      wrap.textContent = info
-        ? `電腦主機名稱：${info.machineName}（手機連相同 Wi-Fi 掃碼即自動配對）`
-        : '目前為雲端網頁模式（可直接掃碼在手機開啟，並搭配下方 GitHub Gist 跨網同步）';
-    }
+    wrap.textContent = info
+      ? `電腦區網主機：${info.machineName}（或於上方填入 Firebase 網址開啟跨外網即時同步）`
+      : '請於上方貼入 Firebase Realtime Database 網址以啟用跨電腦手機即時同步';
   }
 
-  function renderQrForUrl(url) {
-    $('lanUrlText').textContent = url;
-    $('lanQrSvgBox').innerHTML = QrCodeSvg.renderSvg(url, 176);
+  async function openSyncModal() {
+    const meta = StorageSync.getDeviceMeta();
+    $('deviceNameInput').value = meta.deviceName || '';
+    $('fbDatabaseUrlInput').value = meta.fbDatabaseUrl || '';
+    $('fbRoomPasscodeInput').value = meta.fbRoomPasscode || 'macau-reader';
+    $('fbApiKeyInput').value = meta.fbApiKey || '';
+    $('syncModal').classList.add('open');
+    await refreshSyncModalQr();
+  }
+
+  function renderQrForUrl(url, displayCaption) {
+    $('lanUrlText').textContent = displayCaption || url;
+    $('lanQrSvgBox').innerHTML = QrCodeSvg.renderSvg(url, 184);
   }
 
   function openSettingsModal() {
@@ -1087,22 +1128,95 @@
       downloadFile('lingoread-anki.csv', '\uFEFF' + rows.join('\n'), 'text/csv;charset=utf-8');
     });
 
-    // Sync Modal Save & Backup
+    // Smart Auto-Parse when pasting entire firebaseConfig block into fbDatabaseUrlInput
+    $('fbDatabaseUrlInput')?.addEventListener('input', (e) => {
+      const raw = e.target.value || '';
+      if (raw.includes('databaseURL') || raw.includes('firebaseConfig') || raw.includes('apiKey')) {
+        const parsed = window.FirebaseSyncAdapter && FirebaseSyncAdapter.parseFirebaseInput(raw);
+        if (parsed && parsed.databaseURL) {
+          $('fbDatabaseUrlInput').value = parsed.databaseURL;
+          if (parsed.apiKey) $('fbApiKeyInput').value = parsed.apiKey;
+          showToast('✨ 已自動從程式碼解析 Firebase 網址與 API Key！');
+        }
+      }
+    });
+
+    // Firebase Sync Connect & Save
     $('saveAndTriggerSyncBtn').addEventListener('click', async () => {
+      const rawUrlInput = $('fbDatabaseUrlInput').value.trim();
+      let dbUrl = rawUrlInput;
+      let apiKey = $('fbApiKeyInput').value.trim();
+      let projectId = '';
+
+      if (rawUrlInput && window.FirebaseSyncAdapter) {
+        const parsed = FirebaseSyncAdapter.parseFirebaseInput(rawUrlInput);
+        if (parsed && parsed.databaseURL) {
+          dbUrl = parsed.databaseURL;
+          if (parsed.apiKey && !apiKey) apiKey = parsed.apiKey;
+          projectId = parsed.projectId || '';
+          $('fbDatabaseUrlInput').value = dbUrl;
+          if (apiKey) $('fbApiKeyInput').value = apiKey;
+        }
+      }
+
+      if (dbUrl && !/^https:\/\/.+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(dbUrl)) {
+        alert('Firebase Realtime Database 網址格式不正確。\n正確範例：https://您的專案-default-rtdb.asia-southeast1.firebasedatabase.app');
+        return;
+      }
+
+      const btn = $('saveAndTriggerSyncBtn');
+      const origText = btn.textContent;
+      btn.textContent = '⏳ 正在連接 Firebase...';
+
       StorageSync.updateDeviceMeta({
         deviceName: $('deviceNameInput').value.trim() || '我的裝置',
-        gistToken: $('gistTokenInput').value.trim(),
-        gistId: $('gistIdInput').value.trim()
+        fbDatabaseUrl: dbUrl,
+        fbApiKey: apiKey,
+        fbProjectId: projectId,
+        fbRoomPasscode: $('fbRoomPasscodeInput').value.trim() || 'macau-reader'
       });
+
       try {
         await StorageSync.syncNow();
-        $('gistIdInput').value = StorageSync.getDeviceMeta().gistId || '';
+        await refreshSyncModalQr();
         renderLibrary();
         updateVocabBadge();
-        showToast('✅ 同步設定已儲存並完成雙向同步！');
+        applyVisualSettings();
+        showToast('🔥 Firebase 即時同步已連線！請用手機掃描下方配對 QR Code');
       } catch (err) {
-        alert('同步發生錯誤：' + err.message);
+        alert('Firebase 連線或同步失敗：\n' + err.message + '\n\n請確認已在 Firebase 主控台建立 Realtime Database 並開啟讀寫規則（測試模式或匿名登入）。');
+      } finally {
+        btn.textContent = origText;
       }
+    });
+
+    $('copyFbPairLinkBtn')?.addEventListener('click', async () => {
+      const meta = StorageSync.getDeviceMeta();
+      if (!meta.fbDatabaseUrl) {
+        showToast('請先填寫並連接 Firebase 資料庫網址');
+        return;
+      }
+      const pairUrl = buildActivePairingUrl(CLOUD_PWA_URL);
+      try {
+        await navigator.clipboard.writeText(pairUrl);
+        showToast('🔗 已複製手機一鍵配對連結！傳送到手機點開即自動綁定');
+      } catch (_) {
+        prompt('請複製以下手機自動配對連結：', pairUrl);
+      }
+    });
+
+    $('disconnectFbBtn')?.addEventListener('click', async () => {
+      if (!confirm('確定要在此裝置中斷 Firebase 雲端同步嗎？（本地已下載的書籍與生字仍會保留）')) return;
+      if (window.FirebaseSyncAdapter) FirebaseSyncAdapter.disconnect();
+      StorageSync.updateDeviceMeta({
+        fbDatabaseUrl: '',
+        fbApiKey: '',
+        fbProjectId: ''
+      });
+      $('fbDatabaseUrlInput').value = '';
+      $('fbApiKeyInput').value = '';
+      await refreshSyncModalQr();
+      showToast('已中斷 Firebase 雲端同步');
     });
 
     $('exportBackupJsonBtn').addEventListener('click', () => {
@@ -1228,11 +1342,45 @@
       if (stateUI.currentView === 'library') renderLibrary();
     });
 
+    StorageSync.onRemoteDataChange((scope) => {
+      updateVocabBadge();
+      if (scope === 'settings' || scope === 'all') {
+        applyVisualSettings();
+      }
+      if (stateUI.currentView === 'library' && (scope === 'books' || scope === 'progress' || scope === 'all')) {
+        renderLibrary();
+      }
+      if (stateUI.currentView === 'vocab' && (scope === 'vocab' || scope === 'all')) {
+        renderVocab();
+      }
+      if (stateUI.currentView === 'reader' && (scope === 'translations' || scope === 'all') && stateUI.activeBookId) {
+        const book = StorageSync.getBook(stateUI.activeBookId);
+        const s = StorageSync.getSettings();
+        const ch = book && book.chapters[stateUI.activeChapterIndex];
+        if (ch) {
+          ch.paragraphs.forEach((_, pIdx) => {
+            const cached = StorageSync.getCachedTranslation(book.id, stateUI.activeChapterIndex, pIdx, s.targetLang);
+            const box = $(`para-trans-${pIdx}`);
+            if (cached && box && !box.textContent.trim()) {
+              box.textContent = cached.text;
+              if (stateUI.displayMode !== 'orig') box.style.display = 'block';
+              $(`para-actions-${pIdx}`)?.classList.add('has-trans');
+              document.querySelector(`[data-trans-idx="${pIdx}"]`)?.classList.add('active-pill');
+            }
+          });
+        }
+      }
+    });
+
     bindEvents();
     await StorageSync.init();
     applyVisualSettings();
     renderLibrary();
     updateVocabBadge();
+
+    if (window.__JUST_PAIRED_FIREBASE__) {
+      showToast('🔥 已透過掃碼自動綁定 Firebase 雲端即時同步！', 4000);
+    }
 
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
