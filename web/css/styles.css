@@ -1824,9 +1824,48 @@ body.focus-mode .mobile-bottom-nav {
     display: none;
   }
 
+  /* Header: prevent brand / sync pill / settings overflow on 360px screens */
   .top-header {
-    padding: 0 14px;
+    padding: 0 12px;
     height: 52px;
+    gap: 8px;
+  }
+
+  .brand-group {
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .brand-logo {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+
+  .brand-title {
+    font-size: 14.5px;
+  }
+
+  .header-actions {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .sync-pill {
+    max-width: 152px;
+    padding: 5px 10px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  #syncStatusLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .top-header .icon-btn {
+    padding: 7px 9px;
   }
 
   .mobile-bottom-nav {
@@ -1834,45 +1873,247 @@ body.focus-mode .mobile-bottom-nav {
   }
 
   .container-wide {
-    padding: 18px 14px 88px;
+    padding: 16px 12px 92px;
   }
 
+  /* Library Hero */
   .library-hero {
-    padding: 18px;
+    padding: 16px;
+    gap: 14px;
+    margin-bottom: 16px;
   }
 
+  .library-hero h1 {
+    font-size: 20px;
+  }
+
+  .library-hero p {
+    font-size: 13px;
+  }
+
+  .hero-buttons {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .hero-buttons .icon-btn.primary {
+    flex: 1 1 100%;
+  }
+
+  .hero-buttons .icon-btn:not(.primary) {
+    flex: 1 1 0;
+  }
+
+  /* Continue Reading Spotlight */
   .continue-spotlight {
     flex-direction: column;
     align-items: stretch;
-    padding: 16px;
+    gap: 12px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
   }
 
+  .spotlight-title {
+    font-size: 15.5px;
+  }
+
+  /* Filter Bar: clean scrollable pills row + full-width search */
+  .library-filter-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .filter-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-pill {
+    flex-shrink: 0;
+  }
+
+  .search-input-wrap {
+    min-width: 0;
+    width: 100%;
+    max-width: none !important;
+    flex: none;
+  }
+
+  /* Bookshelf & Vocab Grids: full-width single column on small phones */
+  .books-grid {
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+  }
+
+  .vocab-list {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .vocab-toolbar {
+    align-items: stretch;
+  }
+
+  /* Cross-Device Resume Banner */
+  .sync-resume-banner {
+    margin: 10px 12px 0;
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+  }
+
+  /* Reader Subbar: clean 2-row layout */
   .reader-subbar {
-    padding: 7px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 7px 10px;
     gap: 6px;
   }
 
+  .reader-book-info {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .chapter-select-wrap {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .chapter-select {
+    width: 100%;
+    max-width: none;
+    padding: 5px 8px;
+    font-size: 12.5px;
+  }
+
+  .reader-tools {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+
+  .segmented-control .seg-btn {
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  .reader-tools .icon-btn {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  /* Typography Aa Popover: bottom sheet above mobile tab bar so it never clips off-screen */
+  .typo-popover {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    max-width: none;
+    z-index: 130;
+  }
+
+  /* Reader Paper & Full-Width Paragraphs */
   .reader-paper {
-    margin: 0 0 80px;
-    padding: 26px 20px 52px;
+    margin: 0 0 88px;
+    padding: 22px 16px 48px;
     border-radius: 0;
     border-left: none;
     border-right: none;
     box-shadow: none;
   }
 
-  .chapter-select {
-    max-width: 152px;
+  .chapter-header-block {
+    margin-bottom: 24px;
+    padding-bottom: 16px;
+  }
+
+  .chapter-heading {
+    font-size: calc(var(--reader-font-size, 19px) * 1.24);
   }
 
   .para-block {
-    margin-left: -6px;
-    margin-right: -6px;
-    padding: 5px 6px;
+    margin-left: -4px;
+    margin-right: -4px;
+    padding: 6px 4px;
+    margin-bottom: 1.15em;
+  }
+
+  /* Stack paragraph action pills cleanly beneath text so reading column uses 100% width */
+  .para-orig-row {
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .para-orig-text {
+    width: 100%;
   }
 
   .para-side-actions {
-    opacity: 0.65;
+    align-self: flex-end;
+    margin-top: 0;
+    opacity: 0.72;
+  }
+
+  .para-translation {
+    padding: 10px 12px;
+    margin-top: 8px;
+  }
+
+  .chapter-nav-footer {
+    margin-top: 32px;
+    padding-top: 18px;
+    gap: 8px;
+  }
+
+  .nav-chapter-btn {
+    padding: 8px 12px;
+    font-size: 12.5px;
+  }
+
+  .chapter-footer-meta {
+    font-size: 12px;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-panel {
+    padding: 18px 16px;
+    border-radius: 16px;
+    max-height: 85dvh;
+  }
+
+  .modal-card-section {
+    padding: 14px;
+  }
+
+  .flashcard-box {
+    min-height: 200px;
+    padding: 24px 18px;
+  }
+
+  .flashcard-front-word {
+    font-size: 24px;
+  }
+
+  .flashcard-controls {
+    flex-wrap: wrap;
+    gap: 8px;
   }
 
   /* Dock selection popover cleanly at bottom on mobile so native Copy menu doesn't overlap */
