@@ -1,88 +1,80 @@
-// LingoRead Firebase Realtime Database Sync Adapter
-// Real-time WebSocket two-way sync across Computer & Mobile (4G/5G/Wi-Fi)
-// Optimized for large PDF/EPUB books: separates lightweight metadata/progress from heavy chapter JSON
+// LingoRead Firebase Google Account Sync Adapter (v6 Google Auth Edition)
+// Authenticates via Google Account (OAuth Popup with Redirect fallback)
+// Stores & syncs all books, progress, translations, and vocabulary privately under /users/{googleUid}
 
 window.FirebaseSyncAdapter = (function () {
   const FB_SDK_BASE = 'https://www.gstatic.com/firebasejs/10.14.1';
   let sdkLoadPromise = null;
   let fbApp = null;
+  let fbAuth = null;
   let fbDb = null;
-  let roomRef = null;
+  let userRef = null;
+  let currentUser = null;
   let activeConfigSig = '';
-  let connectedState = false;
+  let dbSocketConnected = false;
   let listenersAttached = false;
+  let authUnsubscribe = null;
+
   let onRemoteChangeCallback = null;
-  let onConnectionStateCallback = null;
+  let onStatusUpdateCallback = null;
 
-  // Pure-JS deterministic 128-bit hash (works on both HTTPS github.io and HTTP 192.168.x.x LAN where crypto.subtle is unavailable)
-  function hashRoomPasscode(passcode) {
-    const str = 'lingoread-room-salt::' + String(passcode || 'default-room').trim();
-    let h1 = 0xdeadbeef ^ str.length;
-    let h2 = 0x41c6ce57 ^ str.length;
-    let h3 = 0x9e3779b9 ^ str.length;
-    let h4 = 0x85ebca6b ^ str.length;
-
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 2654435761);
-      h2 = Math.imul(h2 ^ ch, 1597334677);
-      h3 = Math.imul(h3 ^ ch, 2246822519);
-      h4 = Math.imul(h4 ^ ch, 3266489917);
-    }
-
-    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
-    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
-    h3 = Math.imul(h3 ^ (h3 >>> 16), 2246822507) ^ Math.imul(h4 ^ (h4 >>> 13), 3266489909);
-    h4 = Math.imul(h4 ^ (h4 >>> 16), 2246822507) ^ Math.imul(h3 ^ (h3 >>> 13), 3266489909);
-
-    const hex = (n) => (n >>> 0).toString(16).padStart(8, '0');
-    return 'room_' + hex(h1) + hex(h2) + hex(h3) + hex(h4);
-  }
-
-  // Sanitize keys for Firebase RTDB (cannot contain . # $ [ ] /)
   function toSafeFbKey(rawKey) {
     return String(rawKey || '').replace(/[.#$\[\]/]/g, '_');
   }
 
-  // Parse pasted firebaseConfig snippet (supports raw JS code snippet, JSON, or bare databaseURL)
+  // Smart parser: accepts full JS `const firebaseConfig = {...}` snippet, JSON, or individual fields
   function parseFirebaseInput(rawInput) {
     const text = String(rawInput || '').trim();
     if (!text) return null;
 
-    // Case 1: User pasted a bare https://...firebaseio.com or ...firebasedatabase.app URL
-    if (/^https:\/\/[a-z0-9-]+.*\.(firebaseio\.com|firebasedatabase\.app)\/?$/i.test(text)) {
-      const cleanUrl = text.replace(/\/+$/, '');
-      const projectMatch = cleanUrl.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
-      return {
-        databaseURL: cleanUrl,
-        apiKey: '',
-        projectId: projectMatch ? projectMatch[1] : ''
-      };
-    }
-
-    // Case 2: Extract fields from JS/JSON firebaseConfig block
     const extractField = (field) => {
       const regex = new RegExp(`["']?${field}["']?\\s*:\\s*["']([^"']+)["']`, 'i');
       const m = text.match(regex);
       return m ? m[1].trim() : '';
     };
 
-    let databaseURL = extractField('databaseURL');
-    const apiKey = extractField('apiKey');
-    const projectId = extractField('projectId');
-    const authDomain = extractField('authDomain');
+    if (text.includes('apiKey') || text.includes('databaseURL') || text.includes('projectId')) {
+      let databaseURL = extractField('databaseURL');
+      const apiKey = extractField('apiKey');
+      let projectId = extractField('projectId');
+      let authDomain = extractField('authDomain');
 
-    if (!databaseURL && projectId) {
-      databaseURL = `https://${projectId}-default-rtdb.firebaseio.com`;
+      if (!projectId && authDomain) {
+        projectId = authDomain.split('.')[0];
+      }
+      if (!projectId && databaseURL) {
+        const m = databaseURL.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
+        if (m) projectId = m[1];
+      }
+      if (!authDomain && projectId) {
+        authDomain = `${projectId}.firebaseapp.com`;
+      }
+      if (!databaseURL && projectId) {
+        databaseURL = `https://${projectId}-default-rtdb.firebaseio.com`;
+      }
+
+      return {
+        apiKey,
+        authDomain,
+        databaseURL: databaseURL ? databaseURL.replace(/\/+$/, '') : '',
+        projectId
+      };
     }
 
-    if (!databaseURL) return null;
-    return {
-      databaseURL: databaseURL.replace(/\/+$/, ''),
-      apiKey,
-      projectId,
-      authDomain
-    };
+    // Bare databaseURL pasted
+    if (/^https:\/\/[a-z0-9-]+.*\.(firebaseio\.com|firebasedatabase.app)\/?$/i.test(text)) {
+      const cleanUrl = text.replace(/\/+$/, '');
+      const m = cleanUrl.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
+      const projectId = m ? m[1] : '';
+      return {
+        apiKey: '',
+        authDomain: projectId ? `${projectId}.firebaseapp.com` : '',
+        databaseURL: cleanUrl,
+        projectId
+      };
+    }
+
+    return null;
   }
 
   function loadScript(src) {
@@ -96,7 +88,9 @@ window.FirebaseSyncAdapter = (function () {
   }
 
   async function ensureSdkLoaded() {
-    if (window.firebase && window.firebase.database) return window.firebase;
+    if (window.firebase && window.firebase.auth && window.firebase.database) {
+      return window.firebase;
+    }
     if (!sdkLoadPromise) {
       sdkLoadPromise = (async () => {
         await loadScript(`${FB_SDK_BASE}/firebase-app-compat.js`);
@@ -108,129 +102,212 @@ window.FirebaseSyncAdapter = (function () {
     return sdkLoadPromise;
   }
 
-  function disconnect() {
-    if (roomRef) {
+  function detachDbListeners() {
+    if (userRef) {
       try {
-        roomRef.child('progress').off();
-        roomRef.child('vocab').off();
-        roomRef.child('settings').off();
-        roomRef.child('books_meta').off();
-        roomRef.child('translations').off();
+        userRef.child('progress').off();
+        userRef.child('vocab').off();
+        userRef.child('settings').off();
+        userRef.child('books_meta').off();
+        userRef.child('translations').off();
       } catch (_) {}
     }
     if (fbDb) {
       try { fbDb.ref('.info/connected').off(); } catch (_) {}
     }
     listenersAttached = false;
-    connectedState = false;
-    roomRef = null;
+    dbSocketConnected = false;
+    userRef = null;
   }
 
-  async function connect(config, callbacks) {
-    if (!config || !config.databaseURL) {
-      disconnect();
+  function emitCurrentStatus() {
+    if (!onStatusUpdateCallback) return;
+    onStatusUpdateCallback({
+      configured: Boolean(fbApp && fbAuth),
+      user: currentUser
+        ? {
+            uid: currentUser.uid,
+            displayName: currentUser.displayName || 'Google 使用者',
+            email: currentUser.email || '',
+            photoURL: currentUser.photoURL || ''
+          }
+        : null,
+      connected: Boolean(currentUser && dbSocketConnected)
+    });
+  }
+
+  async function initProject(config, callbacks) {
+    if (callbacks) {
+      if (callbacks.onRemoteChange) onRemoteChangeCallback = callbacks.onRemoteChange;
+      if (callbacks.onStatusUpdate) onStatusUpdateCallback = callbacks.onStatusUpdate;
+    }
+
+    if (!config || !config.apiKey || !config.databaseURL) {
+      detachDbListeners();
+      currentUser = null;
+      emitCurrentStatus();
       return false;
     }
 
-    onRemoteChangeCallback = callbacks && callbacks.onRemoteChange;
-    onConnectionStateCallback = callbacks && callbacks.onConnectionState;
-
     const cleanUrl = config.databaseURL.trim().replace(/\/+$/, '');
-    const apiKey = (config.apiKey || '').trim();
-    const projectId = (config.projectId || '').trim();
-    const passcode = (config.roomPasscode || 'lingoread-default').trim();
-    const sig = `${cleanUrl}|${apiKey}|${passcode}`;
+    const apiKey = config.apiKey.trim();
+    let projectId = (config.projectId || '').trim();
+    if (!projectId) {
+      const m = cleanUrl.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
+      if (m) projectId = m[1];
+    }
+    const authDomain = (config.authDomain || (projectId ? `${projectId}.firebaseapp.com` : '')).trim();
 
-    if (fbDb && roomRef && activeConfigSig === sig && listenersAttached) {
+    const sig = `${apiKey}|${authDomain}|${cleanUrl}`;
+    if (fbApp && fbAuth && activeConfigSig === sig) {
+      emitCurrentStatus();
       return true;
     }
 
-    disconnect();
-    const firebase = await ensureSdkLoaded();
+    detachDbListeners();
+    if (authUnsubscribe) {
+      try { authUnsubscribe(); } catch (_) {}
+      authUnsubscribe = null;
+    }
 
-    // Create or reuse named app instance per signature
-    const appName = 'lingoread_' + hashRoomPasscode(sig).slice(5, 17);
+    const firebase = await ensureSdkLoaded();
+    const appName = 'lingoread_gauth_' + apiKey.slice(-8).replace(/[^a-zA-Z0-9]/g, 'x');
     const existing = firebase.apps.find((a) => a.name === appName);
     if (existing) {
       fbApp = existing;
     } else {
-      const fbOpts = { databaseURL: cleanUrl };
-      if (apiKey) fbOpts.apiKey = apiKey;
-      if (projectId) fbOpts.projectId = projectId;
-      fbApp = firebase.initializeApp(fbOpts, appName);
+      fbApp = firebase.initializeApp(
+        {
+          apiKey,
+          authDomain,
+          databaseURL: cleanUrl,
+          projectId
+        },
+        appName
+      );
     }
 
-    // Attempt optional Anonymous Auth if apiKey is configured (supports auth != null security rules)
-    if (apiKey && fbApp.auth) {
-      try {
-        if (!fbApp.auth().currentUser) {
-          await fbApp.auth().signInAnonymously();
-        }
-      } catch (_) {
-        // Ignore if user didn't enable Anonymous Auth in console (Test Mode rules still work)
-      }
-    }
-
+    fbAuth = fbApp.auth();
     fbDb = fbApp.database();
-    const roomId = hashRoomPasscode(passcode);
-    roomRef = fbDb.ref(`lingoread_v1/${roomId}`);
     activeConfigSig = sig;
 
-    attachRealtimeListeners();
+    try {
+      await fbAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    } catch (_) {}
+
+    // Complete pending mobile redirect sign-in if any
+    fbAuth.getRedirectResult().catch(() => {});
+
+    // Wait for initial auth state resolution
+    await new Promise((resolve) => {
+      let firstResolved = false;
+      authUnsubscribe = fbAuth.onAuthStateChanged((user) => {
+        currentUser = user || null;
+        if (currentUser) {
+          attachUserRealtimeListeners(currentUser.uid);
+        } else {
+          detachDbListeners();
+        }
+        emitCurrentStatus();
+        if (!firstResolved) {
+          firstResolved = true;
+          resolve();
+        }
+      });
+    });
+
     return true;
   }
 
-  function attachRealtimeListeners() {
-    if (!fbDb || !roomRef) return;
+  function attachUserRealtimeListeners(uid) {
+    if (!fbDb || !uid) return;
+    const targetPath = `users/${uid}`;
+    if (userRef && listenersAttached && userRef.key === uid) return;
+
+    detachDbListeners();
+    userRef = fbDb.ref(targetPath);
     listenersAttached = true;
 
     fbDb.ref('.info/connected').on('value', (snap) => {
-      connectedState = Boolean(snap.val());
-      if (onConnectionStateCallback) {
-        onConnectionStateCallback(connectedState);
-      }
+      dbSocketConnected = Boolean(snap.val());
+      emitCurrentStatus();
     });
 
-    // Real-time listeners for lightweight collections
-    roomRef.child('progress').on('value', (snap) => {
+    userRef.child('progress').on('value', (snap) => {
       const val = snap.val();
-      if (val && onRemoteChangeCallback) {
-        onRemoteChangeCallback('progress', val);
-      }
+      if (val && onRemoteChangeCallback) onRemoteChangeCallback('progress', val);
     });
 
-    roomRef.child('vocab').on('value', (snap) => {
+    userRef.child('vocab').on('value', (snap) => {
       const val = snap.val();
-      if (val && onRemoteChangeCallback) {
-        onRemoteChangeCallback('vocab', val);
-      }
+      if (val && onRemoteChangeCallback) onRemoteChangeCallback('vocab', val);
     });
 
-    roomRef.child('settings').on('value', (snap) => {
+    userRef.child('settings').on('value', (snap) => {
       const val = snap.val();
-      if (val && onRemoteChangeCallback) {
-        onRemoteChangeCallback('settings', val);
-      }
+      if (val && onRemoteChangeCallback) onRemoteChangeCallback('settings', val);
     });
 
-    roomRef.child('translations').on('value', (snap) => {
+    userRef.child('translations').on('value', (snap) => {
       const val = snap.val();
-      if (val && onRemoteChangeCallback) {
-        onRemoteChangeCallback('translations', val);
-      }
+      if (val && onRemoteChangeCallback) onRemoteChangeCallback('translations', val);
     });
 
-    roomRef.child('books_meta').on('value', (snap) => {
+    userRef.child('books_meta').on('value', (snap) => {
       const val = snap.val();
-      if (val && onRemoteChangeCallback) {
-        onRemoteChangeCallback('books_meta', val);
-      }
+      if (val && onRemoteChangeCallback) onRemoteChangeCallback('books_meta', val);
     });
   }
 
+  async function signInWithGoogle() {
+    if (!fbAuth || !window.firebase) {
+      throw new Error('請先填入 Firebase 專案設定（需包含 apiKey 與 databaseURL）');
+    }
+
+    const provider = new window.firebase.auth.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+
+    try {
+      const result = await fbAuth.signInWithPopup(provider);
+      currentUser = result.user;
+      if (currentUser) attachUserRealtimeListeners(currentUser.uid);
+      emitCurrentStatus();
+      return currentUser;
+    } catch (err) {
+      if (err && err.code === 'auth/unauthorized-domain') {
+        throw new Error(
+          `此網域 (${window.location.hostname}) 尚未加入 Firebase 授權清單！\n請前往 Firebase Console → Authentication → Settings → 已授權網域 (Authorized domains)，新增：「${window.location.hostname}」`
+        );
+      }
+      if (err && err.code === 'auth/operation-not-allowed') {
+        throw new Error(
+          '尚未在 Firebase 啟用 Google 登入！\n請前往 Firebase Console → Authentication → Sign-in method → 點選 Google 並開啟「啟用」開關。'
+        );
+      }
+      if (
+        err &&
+        (err.code === 'auth/popup-blocked' ||
+          err.code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        await fbAuth.signInWithRedirect(provider);
+        return null;
+      }
+      throw err;
+    }
+  }
+
+  async function signOutGoogle() {
+    detachDbListeners();
+    if (fbAuth) {
+      await fbAuth.signOut();
+    }
+    currentUser = null;
+    emitCurrentStatus();
+  }
+
   async function fetchBookChapters(bookId) {
-    if (!roomRef) return null;
-    const snap = await roomRef.child(`books_content/${toSafeFbKey(bookId)}`).once('value');
+    if (!userRef) return null;
+    const snap = await userRef.child(`books_content/${toSafeFbKey(bookId)}`).once('value');
     const data = snap.val();
     if (!data || !data.chaptersJson) return null;
     try {
@@ -241,16 +318,16 @@ window.FirebaseSyncAdapter = (function () {
   }
 
   async function pushBook(book) {
-    if (!roomRef || !book || !book.id) return;
+    if (!userRef || !book || !book.id) return;
     const safeId = toSafeFbKey(book.id);
 
     if (book.deleted) {
-      await roomRef.child(`books_meta/${safeId}`).set({
+      await userRef.child(`books_meta/${safeId}`).set({
         id: book.id,
         deleted: true,
         updatedAt: book.updatedAt || Date.now()
       });
-      await roomRef.child(`books_content/${safeId}`).remove();
+      await userRef.child(`books_content/${safeId}`).remove();
       return;
     }
 
@@ -267,47 +344,48 @@ window.FirebaseSyncAdapter = (function () {
     };
 
     if (Array.isArray(book.chapters) && book.chapters.length > 0) {
-      await roomRef.child(`books_content/${safeId}`).set({
+      await userRef.child(`books_content/${safeId}`).set({
         id: book.id,
         updatedAt: meta.updatedAt,
         chaptersJson: JSON.stringify(book.chapters)
       });
     }
-    await roomRef.child(`books_meta/${safeId}`).set(meta);
+    await userRef.child(`books_meta/${safeId}`).set(meta);
   }
 
   async function pushProgress(prog) {
-    if (!roomRef || !prog || !prog.bookId) return;
-    await roomRef.child(`progress/${toSafeFbKey(prog.bookId)}`).set(prog);
+    if (!userRef || !prog || !prog.bookId) return;
+    await userRef.child(`progress/${toSafeFbKey(prog.bookId)}`).set(prog);
   }
 
   async function pushVocabItem(item) {
-    if (!roomRef || !item || !item.id) return;
-    await roomRef.child(`vocab/${toSafeFbKey(item.id)}`).set(item);
+    if (!userRef || !item || !item.id) return;
+    await userRef.child(`vocab/${toSafeFbKey(item.id)}`).set(item);
   }
 
   async function pushTranslation(transItem) {
-    if (!roomRef || !transItem || !transItem.key) return;
-    await roomRef.child(`translations/${toSafeFbKey(transItem.key)}`).set(transItem);
+    if (!userRef || !transItem || !transItem.key) return;
+    await userRef.child(`translations/${toSafeFbKey(transItem.key)}`).set(transItem);
   }
 
   async function pushSettingsProfile(profile, syncApiKey) {
-    if (!roomRef || !profile) return;
+    if (!userRef || !profile) return;
     const copy = Object.assign({}, profile);
     if (!syncApiKey) copy.aiApiKey = '';
-    await roomRef.child('settings/profile').set(copy);
+    await userRef.child('settings/profile').set(copy);
   }
 
-  // Full bidirectional reconciliation on initial connect or manual sync button
   async function reconcileAll(localState, mergeCallback) {
-    if (!roomRef) throw new Error('尚未設定 Firebase 連線資訊');
+    if (!userRef || !currentUser) {
+      throw new Error('請先登入 Google 帳號以開始同步');
+    }
 
     const [progSnap, vocabSnap, setSnap, transSnap, metaSnap] = await Promise.all([
-      roomRef.child('progress').once('value'),
-      roomRef.child('vocab').once('value'),
-      roomRef.child('settings').once('value'),
-      roomRef.child('translations').once('value'),
-      roomRef.child('books_meta').once('value')
+      userRef.child('progress').once('value'),
+      userRef.child('vocab').once('value'),
+      userRef.child('settings').once('value'),
+      userRef.child('translations').once('value'),
+      userRef.child('books_meta').once('value')
     ]);
 
     const remoteMeta = metaSnap.val() || {};
@@ -316,15 +394,11 @@ window.FirebaseSyncAdapter = (function () {
     const remoteSettings = setSnap.val() || {};
     const remoteTransRaw = transSnap.val() || {};
 
-    // Re-key translations by original item.key
     const remoteTranslations = {};
     for (const item of Object.values(remoteTransRaw)) {
-      if (item && item.key) {
-        remoteTranslations[item.key] = item;
-      }
+      if (item && item.key) remoteTranslations[item.key] = item;
     }
 
-    // Download chapters for any new or newer remote books
     const remoteBooksToMerge = {};
     for (const meta of Object.values(remoteMeta)) {
       if (!meta || !meta.id) continue;
@@ -342,7 +416,6 @@ window.FirebaseSyncAdapter = (function () {
       }
     }
 
-    // Merge remote into local first
     await mergeCallback({
       books: remoteBooksToMerge,
       progress: remoteProgress,
@@ -351,13 +424,11 @@ window.FirebaseSyncAdapter = (function () {
       translations: remoteTranslations
     });
 
-    // Push any local items that are missing or newer than remote
     const pushPromises = [];
 
     for (const [bId, locBook] of Object.entries(localState.books || {})) {
       if (!locBook) continue;
       const rMeta = remoteMeta[toSafeFbKey(bId)];
-      // Skip pushing unmodified built-in sample books unless user deleted or modified them
       const isUnmodifiedSample = /^sample-/.test(bId) && !locBook.deleted && !rMeta;
       if (isUnmodifiedSample) continue;
       if (!rMeta || Number(locBook.updatedAt || 0) > Number(rMeta.updatedAt || 0)) {
@@ -398,7 +469,7 @@ window.FirebaseSyncAdapter = (function () {
     return true;
   }
 
-  // Ultra-compact QR pairing hash (#f=...) so total URL stays < 125 bytes (crisp, instant-scan QR code!)
+  // Ultra-compact QR config transfer (#g=shortDbUrl|apiKey) so phone gets Firebase project config in 1 scan and taps "Sign in with Google"!
   function compressDbUrl(url) {
     return String(url || '')
       .trim()
@@ -424,45 +495,47 @@ window.FirebaseSyncAdapter = (function () {
     return s;
   }
 
-  function buildPairingUrl(baseAppUrl, fbConfig) {
-    if (!fbConfig || !fbConfig.databaseURL) return '';
+  function buildMobileSetupUrl(baseAppUrl, fbConfig) {
+    if (!fbConfig || !fbConfig.databaseURL || !fbConfig.apiKey) return '';
     const shortHost = compressDbUrl(fbConfig.databaseURL);
-    const room = encodeURIComponent((fbConfig.roomPasscode || 'macau-reader').trim());
-    const key = encodeURIComponent((fbConfig.apiKey || '').trim());
-    const compact = key ? `${shortHost}|${room}|${key}` : `${shortHost}|${room}`;
+    const key = encodeURIComponent(fbConfig.apiKey.trim());
     const cleanBase = baseAppUrl.split('#')[0];
-    return `${cleanBase}#f=${compact}`;
+    // Include custom authDomain only if non-standard
+    const m = fbConfig.databaseURL.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
+    const defaultDomain = m ? `${m[1]}.firebaseapp.com` : '';
+    const customDomain =
+      fbConfig.authDomain && fbConfig.authDomain !== defaultDomain
+        ? '|' + encodeURIComponent(fbConfig.authDomain)
+        : '';
+    return `${cleanBase}#g=${shortHost}|${key}${customDomain}`;
   }
 
-  function parsePairingHash(hashStr) {
-    if (!hashStr) return null;
-    if (hashStr.includes('f=')) {
-      try {
-        const raw = hashStr.replace(/^#/, '');
-        const idx = raw.indexOf('f=');
-        if (idx >= 0) {
-          const val = raw.slice(idx + 2);
-          const parts = val.split('|');
-          if (parts.length >= 1 && parts[0]) {
-            const databaseURL = expandDbUrl(parts[0]);
-            const projectMatch = databaseURL.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
-            return {
-              databaseURL,
-              roomPasscode: parts[1] ? decodeURIComponent(parts[1]) : 'macau-reader',
-              apiKey: parts[2] ? decodeURIComponent(parts[2]) : '',
-              projectId: projectMatch ? projectMatch[1] : ''
-            };
-          }
-        }
-      } catch (_) {}
+  function parseMobileSetupHash(hashStr) {
+    if (!hashStr || !hashStr.includes('g=')) return null;
+    try {
+      const raw = hashStr.replace(/^#/, '');
+      const idx = raw.indexOf('g=');
+      if (idx < 0) return null;
+      const parts = raw.slice(idx + 2).split('|');
+      if (parts.length < 2 || !parts[0] || !parts[1]) return null;
+      const databaseURL = expandDbUrl(parts[0]);
+      const apiKey = decodeURIComponent(parts[1]);
+      const m = databaseURL.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
+      const projectId = m ? m[1] : '';
+      const authDomain = parts[2]
+        ? decodeURIComponent(parts[2])
+        : (projectId ? `${projectId}.firebaseapp.com` : '');
+      return { databaseURL, apiKey, authDomain, projectId };
+    } catch (_) {
+      return null;
     }
-    return null;
   }
 
   return {
     parseFirebaseInput,
-    connect,
-    disconnect,
+    initProject,
+    signInWithGoogle,
+    signOutGoogle,
     reconcileAll,
     fetchBookChapters,
     pushBook,
@@ -470,9 +543,17 @@ window.FirebaseSyncAdapter = (function () {
     pushVocabItem,
     pushTranslation,
     pushSettingsProfile,
-    buildPairingUrl,
-    parsePairingHash,
-    isConnected: () => connectedState && Boolean(roomRef),
-    isConfigured: () => Boolean(roomRef)
+    buildMobileSetupUrl,
+    parseMobileSetupHash,
+    getCurrentUser: () =>
+      currentUser
+        ? {
+            uid: currentUser.uid,
+            displayName: currentUser.displayName || 'Google 使用者',
+            email: currentUser.email || '',
+            photoURL: currentUser.photoURL || ''
+          }
+        : null,
+    isSignedIn: () => Boolean(currentUser && userRef)
   };
 })();

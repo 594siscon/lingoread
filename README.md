@@ -6,10 +6,10 @@
 
 1. 在電腦資料夾中雙擊執行 **`啟動閱讀器.bat`**（或直接執行 **`ReaderServer.exe`**）。
 2. 電腦瀏覽器會自動開啟 `http://localhost:8787`。
-3. **🔥 Firebase 電腦 × 手機跨網即時同步（推薦，支援 4G / 5G / Wi-Fi 毫秒級同步）**：
-   - 前往 `console.firebase.google.com` 建立免費專案 → 左側 **Build → Realtime Database → 建立資料庫**（推薦選 Singapore 新加坡節點，先選測試模式啟用）。
-   - 在電腦端點選閱讀器右上角同步按鈕，貼入 `databaseURL`（或整段 `firebaseConfig` 自動解析）並設定一組配對密碼，按 **「連接 Firebase 並立即同步」**。
-   - 用手機直接掃描畫面上自動產生的 **「手機一掃自動配對 QR Code」**，手機開啟雲端版 PWA (`https://594siscon.github.io/lingoread/`) 即自動完成配對，免在手機打字！
+3. **🔐 Firebase Google 帳號跨裝置即時同步（支援 4G / 5G / Wi-Fi 毫秒級同步）**：
+   - 前往 `console.firebase.google.com` 建立免費專案 → 在 **Authentication → Sign-in method** 啟用 **Google**，並於 **Authorized domains** 加入 `594siscon.github.io`；接著建立 **Realtime Database** 並貼上專屬 `$uid === auth.uid` 安全規則（同步視窗內可一鍵複製）。
+   - 在電腦端貼上一次專案的 `firebaseConfig`，點擊 **「使用 Google 帳號登入」**。
+   - 用手機掃描自動產生的 QR Code 即可免打字帶入專案設定，在手機點一下 **「使用 Google 帳號登入」** 登入同一個 Google 帳號，所有書籍、閱讀進度、譯文快取與生字本即刻永久雙向同步！
 4. **🏠 同 Wi-Fi 本地伺服器直連（免外部帳號備用方案）**：
    - 在電腦執行 `啟動閱讀器.bat` 後，同一個 Wi-Fi 下的手機亦可直接連入電腦區網網址雙向同步。
 
