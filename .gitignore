@@ -1,0 +1,6 @@
+# 本地個人同步資料庫（內含個人書籍、閱讀進度與 API Key，請勿上傳至公開儲存庫）
+data/
+*.user
+*.suo
+.DS_Store
+Thumbs.db

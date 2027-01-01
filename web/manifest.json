@@ -1,0 +1,17 @@
+{
+  "name": "閱譯 LingoRead — 同步翻譯閱讀器",
+  "short_name": "閱譯閱讀器",
+  "description": "支援電腦與手機同步、劃詞秒翻與雙語對照的 AI 智慧翻譯閱讀器",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f0e4",
+  "theme_color": "#1e3a5f",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
