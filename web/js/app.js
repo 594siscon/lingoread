@@ -687,45 +687,10 @@
   }
 
   // =========================================================================
-  // 5. Modals: Firebase Google Account Cloud Sync & Macau Free AI Settings
+  // 5. Modals: Google Account Sync & Macau Free AI Settings
   // =========================================================================
-  const CLOUD_PWA_URL = 'https://594siscon.github.io/lingoread/';
-  const GOOGLE_UID_SECURITY_RULES = `{
-  "rules": {
-    "users": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid"
-      }
-    }
-  }
-}`;
-
-  function buildActiveMobileSetupUrl(preferBaseUrl) {
-    const meta = StorageSync.getDeviceMeta();
-    const base = preferBaseUrl ||
-      (window.location.hostname.endsWith('github.io') ? (window.location.origin + window.location.pathname) : CLOUD_PWA_URL);
-    const defCfg = (window.FirebaseSyncAdapter && window.FirebaseSyncAdapter.DEFAULT_FIREBASE_CONFIG) || {};
-    // If using the built-in default Firebase project, the clean cloud URL itself already has it pre-configured!
-    if (meta.fbDatabaseUrl === defCfg.databaseURL && meta.fbApiKey === defCfg.apiKey) {
-      return base.split('#')[0];
-    }
-    if (meta.fbDatabaseUrl && meta.fbApiKey && window.FirebaseSyncAdapter) {
-      return FirebaseSyncAdapter.buildMobileSetupUrl(base, {
-        databaseURL: meta.fbDatabaseUrl,
-        apiKey: meta.fbApiKey,
-        authDomain: meta.fbAuthDomain || '',
-        projectId: meta.fbProjectId || ''
-      });
-    }
-    return base;
-  }
-
   function renderGoogleAuthCardState() {
-    const configured = StorageSync.hasFirebaseProjectConfig();
     const user = StorageSync.getGoogleUser();
-
-    $('googleConfigMissingHint').style.display = configured ? 'none' : 'block';
 
     if (user) {
       $('googleSignedOutBox').style.display = 'none';
@@ -749,75 +714,16 @@
         avatarFallback.textContent = (user.displayName || user.email || 'G').charAt(0).toUpperCase();
       }
     } else {
-      $('googleSignedOutBox').style.display = 'block';
+      $('googleSignedOutBox').style.display = 'flex';
       $('googleSignedInBox').style.display = 'none';
     }
-
-    // Auto-collapse raw Firebase setup details once configured so Google Account card stays front and center
-    const detailsEl = $('fbConfigDetails');
-    if (detailsEl) {
-      detailsEl.open = !configured;
-    }
   }
 
-  async function refreshSyncModalQr() {
-    const configured = StorageSync.hasFirebaseProjectConfig();
-    const info = (await StorageSync.probeLanServer()) || StorageSync.getLanInfo();
-    const wrap = $('lanIpSelectorWrap');
-
-    if (configured) {
-      const cloudSetupUrl = buildActiveMobileSetupUrl(CLOUD_PWA_URL);
-      $('qrSectionTitle').textContent = '📱 手機掃碼免打字帶入設定 → 點擊 Google 登入即同步';
-      $('qrSectionDesc').innerHTML =
-        '用手機相機掃描下方 QR Code 開啟雲端版閱讀器，手機會<strong>自動帶入您的 Firebase 專案設定</strong>，接著在手機點一下「<strong>使用 Google 帳號登入</strong>」即可完成雙向同步！';
-      renderQrForUrl(cloudSetupUrl, '手機掃碼後登入同一個 Google 帳號即可跨 4G/5G/Wi-Fi 同步');
-
-      if (info && info.lanUrls && info.lanUrls.length > 0) {
-        const lanSetupUrl = buildActiveMobileSetupUrl(info.lanUrls[0] + '/');
-        wrap.innerHTML =
-          `<button class="mini-btn" style="margin:3px;" id="pickCloudQrBtn">🌐 雲端版 Google 登入碼 (推薦)</button>` +
-          `<button class="mini-btn" style="margin:3px;" id="pickLanQrBtn">🏠 區網版 (${escapeHtml(info.lanUrls[0])})</button>`;
-        $('pickCloudQrBtn')?.addEventListener('click', () =>
-          renderQrForUrl(cloudSetupUrl, '手機掃碼後登入同一個 Google 帳號即可跨 4G/5G/Wi-Fi 同步')
-        );
-        $('pickLanQrBtn')?.addEventListener('click', () =>
-          renderQrForUrl(lanSetupUrl, info.lanUrls[0])
-        );
-      } else {
-        wrap.textContent = '提示：手機登入後可點選瀏覽器「加入主畫面」當作原生 App 使用';
-      }
-      return;
-    }
-
-    $('qrSectionTitle').textContent = '📱 手機開啟閱讀器 QR Code';
-    $('qrSectionDesc').innerHTML =
-      '完成上方 Firebase 專案設定後，此 QR Code 將自動附帶專案參數供手機一掃登入 Google；未設定前仍可於同 Wi-Fi 掃碼連線本地伺服器：';
-    const isFileProtocol = window.location.protocol === 'file:';
-    const urls = (info && info.lanUrls && info.lanUrls.length > 0)
-      ? info.lanUrls
-      : (isFileProtocol ? ['http://localhost:8787'] : [window.location.origin + window.location.pathname]);
-
-    renderQrForUrl(urls[0]);
-    wrap.textContent = info
-      ? `電腦區網主機：${info.machineName}`
-      : '請先於上方貼上 firebaseConfig 以啟用 Google 帳號跨裝置同步';
-  }
-
-  async function openSyncModal() {
+  function openSyncModal() {
     const meta = StorageSync.getDeviceMeta();
     $('deviceNameInput').value = meta.deviceName || '';
-    $('fbDatabaseUrlInput').value = meta.fbDatabaseUrl || '';
-    $('fbApiKeyInput').value = meta.fbApiKey || '';
-    $('fbAuthDomainInput').value = meta.fbAuthDomain || '';
-    $('fbRawConfigInput').value = '';
     renderGoogleAuthCardState();
     $('syncModal').classList.add('open');
-    await refreshSyncModalQr();
-  }
-
-  function renderQrForUrl(url, displayCaption) {
-    $('lanUrlText').textContent = displayCaption || url;
-    $('lanQrSvgBox').innerHTML = QrCodeSvg.renderSvg(url, 184);
   }
 
   function openSettingsModal() {
@@ -1183,104 +1089,13 @@
       downloadFile('lingoread-anki.csv', '\uFEFF' + rows.join('\n'), 'text/csv;charset=utf-8');
     });
 
-    // Auto-parse full firebaseConfig snippet from either fbRawConfigInput or fbDatabaseUrlInput
-    function tryAutoFillFirebaseFields(rawText) {
-      if (!rawText || !window.FirebaseSyncAdapter) return false;
-      if (rawText.includes('apiKey') || rawText.includes('databaseURL') || rawText.includes('projectId')) {
-        const parsed = FirebaseSyncAdapter.parseFirebaseInput(rawText);
-        if (parsed) {
-          if (parsed.databaseURL) $('fbDatabaseUrlInput').value = parsed.databaseURL;
-          if (parsed.apiKey) $('fbApiKeyInput').value = parsed.apiKey;
-          if (parsed.authDomain) $('fbAuthDomainInput').value = parsed.authDomain;
-          showToast('✨ 已自動拆解填入 Firebase 設定欄位！');
-          return true;
-        }
-      }
-      return false;
-    }
-
-    $('fbRawConfigInput')?.addEventListener('input', (e) => {
-      tryAutoFillFirebaseFields(e.target.value || '');
-    });
-
-    $('fbDatabaseUrlInput')?.addEventListener('input', (e) => {
-      const val = e.target.value || '';
-      if (!tryAutoFillFirebaseFields(val)) {
-        const m = val.trim().match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
-        if (m && !$('fbAuthDomainInput').value.trim()) {
-          $('fbAuthDomainInput').value = `${m[1]}.firebaseapp.com`;
-        }
-      }
-    });
-
-    $('copyAuthDomainBtn')?.addEventListener('click', async () => {
-      const host = window.location.hostname.endsWith('github.io') ? window.location.hostname : '594siscon.github.io';
-      try {
-        await navigator.clipboard.writeText(host);
-        showToast(`已複製網域：${host}`);
-      } catch (_) {
-        prompt('請複製授權網域：', host);
-      }
-    });
-
-    $('copyUidRulesBtn')?.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(GOOGLE_UID_SECURITY_RULES);
-        showToast('✅ 已複製專屬 Google UID 安全規則！請貼至 Realtime Database -> Rules');
-      } catch (_) {
-        prompt('請複製以下安全規則：', GOOGLE_UID_SECURITY_RULES);
-      }
-    });
-
     $('saveDeviceNameBtn')?.addEventListener('click', () => {
       const name = $('deviceNameInput').value.trim() || '我的裝置';
       StorageSync.updateDeviceMeta({ deviceName: name });
       showToast(`裝置名稱已更新為「${name}」`);
     });
 
-    function saveFirebaseInputsFromForm() {
-      const rawSnippet = $('fbRawConfigInput').value.trim();
-      if (rawSnippet) tryAutoFillFirebaseFields(rawSnippet);
-
-      const dbUrl = $('fbDatabaseUrlInput').value.trim().replace(/\/+$/, '');
-      const apiKey = $('fbApiKeyInput').value.trim();
-      let authDomain = $('fbAuthDomainInput').value.trim();
-      let projectId = '';
-
-      const m = dbUrl.match(/^https:\/\/([a-z0-9-]+?)(-default-rtdb)?\./i);
-      if (m) projectId = m[1];
-      if (!authDomain && projectId) {
-        authDomain = `${projectId}.firebaseapp.com`;
-        $('fbAuthDomainInput').value = authDomain;
-      }
-
-      if (!dbUrl || !/^https:\/\/.+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(dbUrl)) {
-        throw new Error('請填寫正確的 Realtime Database URL（例如 https://xxx-default-rtdb.asia-southeast1.firebasedatabase.app）');
-      }
-      if (!apiKey) {
-        throw new Error('Google 帳號登入需要 Firebase Web API Key（以 AIzaSy 開頭，可從專案設定的 firebaseConfig 複製）');
-      }
-
-      StorageSync.updateDeviceMeta({
-        deviceName: $('deviceNameInput').value.trim() || StorageSync.getDeviceMeta().deviceName || '我的裝置',
-        fbDatabaseUrl: dbUrl,
-        fbApiKey: apiKey,
-        fbAuthDomain: authDomain,
-        fbProjectId: projectId
-      });
-    }
-
     async function triggerGoogleLoginFlow() {
-      if (!StorageSync.hasFirebaseProjectConfig()) {
-        try {
-          saveFirebaseInputsFromForm();
-        } catch (err) {
-          $('fbConfigDetails').open = true;
-          alert(err.message);
-          return;
-        }
-      }
-
       const signInBtn = $('googleSignInBtn');
       const origHtml = signInBtn.innerHTML;
       signInBtn.disabled = true;
@@ -1289,7 +1104,6 @@
       try {
         await StorageSync.signInWithGoogle();
         renderGoogleAuthCardState();
-        await refreshSyncModalQr();
         renderLibrary();
         updateVocabBadge();
         applyVisualSettings();
@@ -1303,23 +1117,6 @@
     }
 
     $('googleSignInBtn')?.addEventListener('click', triggerGoogleLoginFlow);
-
-    $('saveAndTriggerSyncBtn').addEventListener('click', async () => {
-      try {
-        saveFirebaseInputsFromForm();
-        await StorageSync.initFirebaseProject();
-        renderGoogleAuthCardState();
-        await refreshSyncModalQr();
-        if (!StorageSync.getGoogleUser()) {
-          await triggerGoogleLoginFlow();
-        } else {
-          await StorageSync.syncNow();
-          showToast('✅ Firebase 設定已更新並完成 Google 同步！');
-        }
-      } catch (err) {
-        alert(err.message || err);
-      }
-    });
 
     $('googleSyncNowBtn')?.addEventListener('click', async () => {
       try {
@@ -1337,39 +1134,6 @@
       await StorageSync.signOutGoogle();
       renderGoogleAuthCardState();
       showToast('已登出 Google 帳號');
-    });
-
-    $('copyFbPairLinkBtn')?.addEventListener('click', async () => {
-      if (!StorageSync.hasFirebaseProjectConfig()) {
-        showToast('請先完成 Firebase 專案設定');
-        return;
-      }
-      const setupUrl = buildActiveMobileSetupUrl(CLOUD_PWA_URL);
-      try {
-        await navigator.clipboard.writeText(setupUrl);
-        showToast('🔗 已複製手機快速設定連結！手機點開後按「使用 Google 帳號登入」即可');
-      } catch (_) {
-        prompt('請複製以下手機快速設定連結：', setupUrl);
-      }
-    });
-
-    $('disconnectFbBtn')?.addEventListener('click', async () => {
-      const defCfg = (window.FirebaseSyncAdapter && window.FirebaseSyncAdapter.DEFAULT_FIREBASE_CONFIG) || {};
-      await StorageSync.signOutGoogle();
-      StorageSync.updateDeviceMeta({
-        fbDatabaseUrl: defCfg.databaseURL || '',
-        fbApiKey: defCfg.apiKey || '',
-        fbAuthDomain: defCfg.authDomain || '',
-        fbProjectId: defCfg.projectId || ''
-      });
-      await StorageSync.initFirebaseProject();
-      $('fbDatabaseUrlInput').value = defCfg.databaseURL || '';
-      $('fbApiKeyInput').value = defCfg.apiKey || '';
-      $('fbAuthDomainInput').value = defCfg.authDomain || '';
-      $('fbRawConfigInput').value = '';
-      renderGoogleAuthCardState();
-      await refreshSyncModalQr();
-      showToast('✅ 已還原為內建的預設 Firebase 雲端設定');
     });
 
     $('exportBackupJsonBtn').addEventListener('click', () => {

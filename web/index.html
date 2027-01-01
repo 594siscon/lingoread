@@ -333,21 +333,21 @@
     </div>
   </div>
 
-      <!-- Modal 2: Firebase Google Account Cloud Sync Center -->
+  <!-- Modal 2: Google Account Sync -->
   <div class="modal-backdrop" id="syncModal">
-    <div class="modal-panel">
+    <div class="modal-panel sync-modal-panel">
       <div class="modal-header">
-        <h2>Google 帳號跨裝置雲端同步</h2>
+        <h2>Google 帳號同步</h2>
         <button class="mini-btn" data-close-modal="syncModal">✕</button>
       </div>
 
-      <!-- 1. Google Account Sign-In / Profile Card -->
+      <!-- 1. Google Account -->
       <div class="modal-card-section google-account-card">
-        <!-- Signed-Out State -->
+        <!-- Signed-Out -->
         <div id="googleSignedOutBox" class="google-signed-out-box">
-          <div class="section-title" style="margin-bottom:4px;">使用 Google 帳號登入同步</div>
-          <div class="section-desc" style="margin-bottom:14px;">
-            電腦與手機登入同一個 Google 帳號後，所有書籍（含 PDF / EPUB）、閱讀進度、譯文快取與生字本將自動儲存於您專屬的 <code>/users/您的UID</code> 私密雲端空間。
+          <div class="section-title">登入以同步電腦與手機</div>
+          <div class="section-desc">
+            在每台裝置登入同一個 Google 帳號，書籍、閱讀進度、譯文與生字本會自動同步。
           </div>
           <button class="google-signin-btn" id="googleSignInBtn">
             <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -358,12 +358,9 @@
             </svg>
             <span>使用 Google 帳號登入</span>
           </button>
-          <div id="googleConfigMissingHint" style="margin-top:10px;font-size:12px;color:var(--text-muted);">
-            首次啟用請先於下方貼上一次您的 Firebase 專案 <code>firebaseConfig</code>。
-          </div>
         </div>
 
-        <!-- Signed-In State -->
+        <!-- Signed-In -->
         <div id="googleSignedInBox" class="google-signed-in-box" style="display:none;">
           <div class="google-profile-row">
             <img id="googleProfileAvatar" class="google-profile-avatar" referrerpolicy="no-referrer" alt="Google Avatar" />
@@ -371,95 +368,34 @@
             <div class="google-profile-meta">
               <div id="googleProfileName" class="google-profile-name">Google 使用者</div>
               <div id="googleProfileEmail" class="google-profile-email"></div>
-              <div class="google-uid-badge">● Google 專屬 UID 私密即時同步中</div>
+              <div class="google-uid-badge">● 已開啟自動同步</div>
             </div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
-            <button class="icon-btn primary" id="googleSyncNowBtn">🔄 立即雙向同步</button>
-            <button class="icon-btn" id="copyFbPairLinkBtn">🔗 複製手機快速設定連結</button>
-            <button class="icon-btn" id="googleSignOutBtn" style="color:var(--danger);">登出 Google</button>
+          <div class="sync-action-row">
+            <button class="icon-btn primary" id="googleSyncNowBtn">立即同步</button>
+            <button class="icon-btn" id="googleSignOutBtn" style="color:var(--danger);">登出</button>
           </div>
         </div>
       </div>
 
       <!-- 2. Device Name -->
-      <div class="form-group">
-        <label>本裝置顯示名稱（顯示於書櫃與跨裝置接續提示）</label>
-        <div style="display:flex;gap:8px;">
-          <input type="text" id="deviceNameInput" class="form-input" placeholder="例如：澳門桌機 / 我的 iPhone" />
-          <button class="icon-btn" id="saveDeviceNameBtn">更新名稱</button>
-        </div>
-      </div>
-
-      <!-- 3. Firebase Project Setup (Pre-configured with lingoread-98700, collapsed by default!) -->
-      <details class="modal-card-section" id="fbConfigDetails">
-        <summary style="cursor:pointer;font-weight:700;font-size:13.5px;color:var(--text-secondary);">
-          ⚙️ 進階：Firebase 專案連線設定（已內建專屬雲端 lingoread-98700，免手動填寫）
-        </summary>
-
-        <div style="margin-top:12px;">
-          <details style="margin-bottom:12px;padding:10px 12px;background:var(--bg-elevated);border:1px solid var(--border-color);border-radius:10px;font-size:12.5px;line-height:1.65;">
-            <summary style="cursor:pointer;font-weight:700;color:var(--accent);">📖 3 分鐘免費開通 Firebase Google 登入教學（澳門免綁卡、免 VPN）</summary>
-            <ol style="margin:8px 0 6px;padding-left:18px;color:var(--text-secondary);">
-              <li>前往 <code>console.firebase.google.com</code> 建立免費專案 → 點首頁 <strong><code>&lt;/&gt;</code> (Web)</strong> 新增網頁應用程式，複製給您的整段 <code>firebaseConfig</code> 貼到下方。</li>
-              <li>左側點 <strong>Authentication → Sign-in method</strong> → 點選 <strong>Google</strong> → 開啟「<strong>啟用 (Enable)</strong>」並儲存。</li>
-              <li>點 <strong>Authentication → Settings → 已授權網域 (Authorized domains)</strong> → 點「新增網域」加入：<code>594siscon.github.io</code>
-                <button type="button" class="mini-btn" id="copyAuthDomainBtn" style="margin-left:4px;">複製網域</button>
-              </li>
-              <li>左側點 <strong>Realtime Database → 建立資料庫</strong>（選 Singapore 新加坡節點），切到「<strong>規則 (Rules)</strong>」分頁貼上專屬 Google 帳號安全規則（永久有效，僅您本人 Google 帳號可讀寫）：
-                <button type="button" class="mini-btn accent-outline" id="copyUidRulesBtn" style="margin-left:4px;">複製 UID 安全規則</button>
-              </li>
-            </ol>
-          </details>
-
-          <div class="form-group">
-            <label>快速貼上區：直接貼上整段 <code>firebaseConfig</code> 程式碼（自動拆解所有欄位）</label>
-            <textarea id="fbRawConfigInput" class="form-textarea" style="min-height:74px;font-family:monospace;font-size:12.5px;" placeholder='直接貼上 const firebaseConfig = { apiKey: "AIza...", authDomain: "...", databaseURL: "https://..." };'></textarea>
-          </div>
-
-          <div class="form-group">
-            <label>Realtime Database URL (必填)</label>
-            <input type="text" id="fbDatabaseUrlInput" class="form-input" placeholder="https://your-project-default-rtdb.asia-southeast1.firebasedatabase.app" />
-          </div>
-
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-            <div class="form-group">
-              <label>Web API Key (必填)</label>
-              <input type="text" id="fbApiKeyInput" class="form-input" placeholder="AIzaSy..." />
-            </div>
-            <div class="form-group">
-              <label>Auth Domain (自動帶入)</label>
-              <input type="text" id="fbAuthDomainInput" class="form-input" placeholder="your-project.firebaseapp.com" />
-            </div>
-          </div>
-
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="icon-btn primary" id="saveAndTriggerSyncBtn">💾 儲存設定並以 Google 登入</button>
-            <button class="icon-btn" id="disconnectFbBtn">還原預設專案設定</button>
-          </div>
-        </div>
-      </details>
-
-      <!-- 4. Mobile QR Code (Transfers Firebase Project Config so phone just taps Sign in with Google!) -->
       <div class="modal-card-section">
-        <div class="section-title" id="qrSectionTitle">📱 手機掃碼開啟並登入 Google 同步</div>
-        <div class="section-desc" id="qrSectionDesc">
-          電腦儲存 Firebase 設定後，用手機掃描下方 QR Code 即可<strong>免打字自動帶入專案設定</strong>，在手機上點一下「使用 Google 帳號登入」即可完成雙向配對！
+        <div class="section-title">裝置名稱</div>
+        <div class="section-desc">用於在另一台裝置顯示「接續閱讀」提示。</div>
+        <div class="sync-action-row">
+          <input type="text" id="deviceNameInput" class="form-input" style="flex:1;min-width:0;" placeholder="例如：澳門桌機 / 我的 iPhone" />
+          <button class="icon-btn" id="saveDeviceNameBtn">儲存</button>
         </div>
-        <div class="qr-box" id="lanQrContainer">
-          <div id="lanQrSvgBox"></div>
-          <div id="lanUrlText" class="qr-url-caption" style="word-break:break-all;text-align:center;max-width:340px;">偵測同步網址中...</div>
-        </div>
-        <div id="lanIpSelectorWrap" style="font-size:12.5px;color:var(--text-secondary);text-align:center;"></div>
       </div>
 
-      <!-- 5. Backup Export / Import -->
-      <div class="modal-card-section" style="margin-bottom:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
-        <div style="font-size:12.5px;color:var(--text-secondary);">離線手動備份：匯出或匯入完整資料包 (.json)</div>
-        <div style="display:flex;gap:8px;">
-          <button class="icon-btn" id="exportBackupJsonBtn">匯出備份 (.json)</button>
+      <!-- 3. Backup -->
+      <div class="modal-card-section" style="margin-bottom:0;">
+        <div class="section-title">離線備份</div>
+        <div class="section-desc">匯出或匯入完整資料包（.json）。</div>
+        <div class="sync-action-row">
+          <button class="icon-btn" id="exportBackupJsonBtn">匯出備份</button>
           <label class="icon-btn" style="cursor:pointer;">
-            匯入備份檔
+            匯入備份
             <input type="file" id="importBackupJsonInput" accept=".json" hidden />
           </label>
         </div>

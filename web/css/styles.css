@@ -301,6 +301,31 @@ body.focus-mode .mobile-bottom-nav {
 }
 
 /* Google Account Sign-In Button & Profile Card */
+.sync-modal-panel {
+  width: min(440px, 100%);
+}
+
+.google-signed-out-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 6px 4px;
+}
+
+.google-signed-out-box .google-signin-btn {
+  margin-top: 6px;
+}
+
+.sync-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
 .google-signin-btn {
   display: inline-flex;
   align-items: center;
@@ -1639,27 +1664,6 @@ body.focus-mode .mobile-bottom-nav {
   background: var(--accent);
   border-color: var(--accent);
   color: #ffffff;
-}
-
-.qr-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 18px;
-  background: #ffffff;
-  color: #152033;
-  border-radius: 14px;
-  border: 1px solid var(--border-color);
-  margin: 14px 0;
-  box-shadow: var(--shadow-xs);
-}
-
-.qr-url-caption {
-  margin-top: 10px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-weight: 700;
-  font-size: 13.5px;
-  color: #1e3a5f;
 }
 
 .theme-swatches {
