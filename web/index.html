@@ -79,13 +79,13 @@
           <div class="library-hero">
             <div class="hero-copy">
               <div class="hero-eyebrow">CROSS-DEVICE AI READER</div>
-              <h1>沉浸式雙語書櫃</h1>
-              <p>支援 PDF 自動斷行重組、EPUB、Markdown 與外文剪貼，進度與生字跨電腦手機即時同步。</p>
+              <h1>雙語同步書櫃</h1>
+              <p>支援 PDF、EPUB、Markdown 與純文字匯入，閱讀進度與生字自動跨裝置同步。</p>
             </div>
             <div class="hero-buttons">
               <label class="icon-btn primary" style="cursor:pointer;">
                 <svg class="ui-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                <span>匯入書籍 (PDF / EPUB / TXT)</span>
+                <span>匯入書籍</span>
                 <input type="file" id="fileImportInput" accept=".pdf,.epub,.txt,.md,.markdown,application/pdf,application/epub+zip" multiple hidden />
               </label>
               <button class="icon-btn" id="openPasteModalBtn">
@@ -206,8 +206,8 @@
 
         <article class="reader-paper" id="readerPaper">
           <header class="chapter-header-block">
-            <div class="book-running-title" id="bookRunningTitle">閱譯 LingoRead</div>
-            <h1 class="chapter-heading" id="chapterHeading">請先從書櫃選擇書籍</h1>
+            <div class="book-running-title clickable-title" id="bookRunningTitle" title="點擊修改書名或作者">閱譯 LingoRead</div>
+            <h1 class="chapter-heading" id="chapterHeading">請先從書櫃選擇一本書</h1>
           </header>
 
           <div class="reader-paragraphs" id="readerParagraphs"></div>
@@ -228,13 +228,13 @@
           <div class="vocab-toolbar">
             <div>
               <div class="hero-eyebrow">VOCABULARY &amp; HIGHLIGHTS</div>
-              <h2 style="margin:2px 0 6px;font-size:22px;">同步生字本與佳句收藏</h2>
-              <span style="font-size:13.5px;color:var(--text-secondary);">閱讀時反白單字或句子即可一鍵收藏，支援電腦與手機雙向同步複習。</span>
+              <h2 style="margin:2px 0 6px;font-size:22px;">生字本與佳句</h2>
+              <span style="font-size:13.5px;color:var(--text-secondary);">反白單字或句子即可收藏，並於電腦與手機同步複習。</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button class="icon-btn primary" id="toggleFlashcardBtn">
                 <svg class="ui-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
-                <span>抽認卡記憶複習</span>
+                <span>抽認卡複習</span>
               </button>
               <button class="icon-btn" id="exportVocabMdBtn">匯出 Markdown</button>
               <button class="icon-btn" id="exportVocabCsvBtn">匯出 Anki CSV</button>
@@ -311,24 +311,46 @@
   <div class="modal-backdrop" id="pasteModal">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>貼上外文文章 / 新聞 / 論文段落</h2>
+        <h2>貼上外文文章</h2>
         <button class="mini-btn" data-close-modal="pasteModal">✕</button>
       </div>
       <div class="form-group">
         <label>文章標題</label>
-        <input type="text" id="pasteTitleInput" class="form-input" placeholder="例如：Portuguese News / 英文論文摘要" />
+        <input type="text" id="pasteTitleInput" class="form-input" placeholder="例如：葡文新聞 / 論文摘要" />
       </div>
       <div class="form-group">
-        <label>來源或作者（選填）</label>
+        <label>作者或來源（選填）</label>
         <input type="text" id="pasteAuthorInput" class="form-input" placeholder="例如：Macau Daily / Nature" />
       </div>
       <div class="form-group">
-        <label>外文內容（支援英文、葡文、日文、法文等任意語言）</label>
-        <textarea id="pasteContentInput" class="form-textarea" placeholder="在此貼上文章內容..."></textarea>
+        <label>文章內容</label>
+        <textarea id="pasteContentInput" class="form-textarea" placeholder="貼上英文、葡文、日文等任意外文內容…"></textarea>
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:10px;">
+      <div class="modal-footer-actions">
         <button class="icon-btn" data-close-modal="pasteModal">取消</button>
         <button class="icon-btn primary" id="savePasteArticleBtn">建立並開始閱讀</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 1.5: Edit / Rename Book -->
+  <div class="modal-backdrop" id="editBookModal">
+    <div class="modal-panel compact-modal-panel">
+      <div class="modal-header">
+        <h2>修改書籍資訊</h2>
+        <button class="mini-btn" data-close-modal="editBookModal">✕</button>
+      </div>
+      <div class="form-group">
+        <label>書名</label>
+        <input type="text" id="editBookTitleInput" class="form-input" placeholder="輸入新的書籍名稱" maxlength="120" />
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label>作者（選填）</label>
+        <input type="text" id="editBookAuthorInput" class="form-input" placeholder="輸入作者名稱" maxlength="80" />
+      </div>
+      <div class="modal-footer-actions">
+        <button class="icon-btn" data-close-modal="editBookModal">取消</button>
+        <button class="icon-btn primary" id="saveEditBookBtn">儲存變更</button>
       </div>
     </div>
   </div>
@@ -407,43 +429,43 @@
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>AI 翻譯引擎 &amp; 深度排版設定</h2>
+        <h2>翻譯與排版設定</h2>
         <button class="mini-btn" data-close-modal="settingsModal">✕</button>
       </div>
 
       <div class="form-group">
         <label>目標翻譯語言</label>
         <select id="targetLangSelect" class="form-select">
-          <option value="繁體中文">繁體中文（港澳/台灣習慣用語）</option>
+          <option value="繁體中文">繁體中文（港澳／台灣）</option>
           <option value="簡體中文">簡體中文</option>
           <option value="English">English</option>
-          <option value="Português">Português (葡文)</option>
+          <option value="Português">Português（葡文）</option>
         </select>
       </div>
 
       <div class="modal-card-section">
-        <div class="section-title">🚀 澳門免 VPN 免費 AI 平台一鍵套用</div>
-        <div class="section-desc" style="margin-bottom:10px;">
-          預設已啟用三線自動備援的「免 Key 快速翻譯」；若希望小說與長難句具備真人級語境翻譯與文法拆解，可一鍵套用下方免費 AI 平台：
+        <div class="section-title">翻譯引擎（澳門免 VPN 可用）</div>
+        <div class="section-desc" style="margin-bottom:12px;">
+          預設免 Key 即可直接翻譯；填入免費 AI API Key 可解鎖更自然的語境翻譯與文法解析。
         </div>
         <div class="preset-chips" id="aiPresetChips">
-          <button class="preset-chip" data-preset="free_builtin">🆓 免 Key 快速翻譯</button>
-          <button class="preset-chip" data-preset="groq">⚡ Groq (極速秒翻)</button>
-          <button class="preset-chip" data-preset="siliconflow">🇨🇳 硅基流動 (Qwen 免費)</button>
-          <button class="preset-chip" data-preset="zhipu">📘 智譜 GLM-4-Flash</button>
-          <button class="preset-chip" data-preset="openrouter">🌐 OpenRouter (:free)</button>
-          <button class="preset-chip" data-preset="mistral">🇵🇹 Mistral AI (英/葡強項)</button>
-          <button class="preset-chip" data-preset="ollama">💻 本地 Ollama</button>
+          <button class="preset-chip" data-preset="free_builtin">免 Key 快速翻譯</button>
+          <button class="preset-chip" data-preset="groq">Groq</button>
+          <button class="preset-chip" data-preset="siliconflow">硅基流動 Qwen</button>
+          <button class="preset-chip" data-preset="zhipu">智譜 GLM-4-Flash</button>
+          <button class="preset-chip" data-preset="openrouter">OpenRouter (:free)</button>
+          <button class="preset-chip" data-preset="mistral">Mistral AI</button>
+          <button class="preset-chip" data-preset="ollama">本地 Ollama</button>
         </div>
 
         <div id="aiConfigFields">
           <div class="form-group">
-            <label>API Base URL (OpenAI 相容端點)</label>
+            <label>API Base URL</label>
             <input type="text" id="aiBaseUrlInput" class="form-input" placeholder="https://api.groq.com/openai/v1" />
           </div>
           <div class="form-group">
             <label>API Key <span id="presetApplyLinkHint" style="font-weight:400;font-size:12px;"></span></label>
-            <input type="password" id="aiApiKeyInput" class="form-input" placeholder="貼上免費申請的 API Key（本地 Ollama 或免 Key 模式可留空）" />
+            <input type="password" id="aiApiKeyInput" class="form-input" placeholder="免 Key 或本地 Ollama 可留空" />
           </div>
           <div class="form-group">
             <label>模型名稱 (Model ID)</label>
@@ -451,37 +473,38 @@
           </div>
           <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
             <input type="checkbox" id="syncApiKeyCheckbox" checked />
-            <label for="syncApiKeyCheckbox" style="margin:0;cursor:pointer;">將此 AI 設定同步至我的手機（免在手機重複輸入 Key）</label>
+            <label for="syncApiKeyCheckbox" style="margin:0;cursor:pointer;">同步此 AI 設定到手機</label>
           </div>
-          <button class="icon-btn" id="testAiConnectionBtn">🧪 測試翻譯連線</button>
+          <button class="icon-btn" id="testAiConnectionBtn">測試連線</button>
         </div>
       </div>
 
-      <div class="modal-card-section">
-        <div class="section-title">🎨 閱讀主題與精細字體排版</div>
+      <div class="modal-card-section" style="margin-bottom:0;">
+        <div class="section-title">閱讀主題與字體</div>
         <div class="form-group">
-          <label>護眼配色主題</label>
+          <label>配色主題</label>
           <div class="theme-swatches" id="themeSwatches">
-            <button class="theme-swatch" data-set-theme="sepia" style="background:#f5efe2;color:#261f17;">📜 暖陽羊皮紙</button>
-            <button class="theme-swatch" data-set-theme="light" style="background:#ffffff;color:#182230;">☀️ 晨曦純淨白</button>
-            <button class="theme-swatch" data-set-theme="sage" style="background:#e6f0e9;color:#18281f;">🌿 松霧護眼綠</button>
-            <button class="theme-swatch" data-set-theme="dark" style="background:#141920;color:#e2e8f0;">🌙 星夜深色</button>
+            <button class="theme-swatch" data-set-theme="sepia" style="background:#f5efe2;color:#261f17;">羊皮紙</button>
+            <button class="theme-swatch" data-set-theme="light" style="background:#ffffff;color:#182230;">純淨白</button>
+            <button class="theme-swatch" data-set-theme="sage" style="background:#e6f0e9;color:#18281f;">松霧綠</button>
+            <button class="theme-swatch" data-set-theme="dark" style="background:#141920;color:#e2e8f0;">星夜黑</button>
           </div>
         </div>
         <div class="form-group">
-          <label>正文排版字體</label>
+          <label>正文字體</label>
           <select id="fontFamilySelect" class="form-select">
-            <option value="serif">Literata 書籍襯線體（推薦英文小說、人文經典）</option>
-            <option value="sans">Plus Jakarta 現代無襯線（推薦技術論文、手機閱讀）</option>
+            <option value="serif">Literata 襯線體（適合小說與長篇閱讀）</option>
+            <option value="sans">Plus Jakarta 無襯線（適合文件與手機螢幕）</option>
           </select>
         </div>
         <div class="form-group" style="margin-bottom:0;">
-          <label>行距呼吸感：<span id="lineHeightLabel">1.85</span></label>
+          <label>行距：<span id="lineHeightLabel">1.85</span></label>
           <input type="range" id="lineHeightRange" min="1.45" max="2.25" step="0.05" value="1.85" style="width:100%;" />
         </div>
       </div>
 
-      <div style="display:flex;justify-content:flex-end;gap:10px;">
+      <div class="modal-footer-actions">
+        <button class="icon-btn" data-close-modal="settingsModal">取消</button>
         <button class="icon-btn primary" id="saveSettingsBtn">儲存設定</button>
       </div>
     </div>
@@ -494,7 +517,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" async></script>
   <script src="./js/sample-books.js"></script>
   <script src="./js/parsers.js"></script>
-  <script src="./js/qrcode.js"></script>
   <script src="./js/translator.js"></script>
   <script src="./js/firebase-sync.js"></script>
   <script src="./js/storage-sync.js"></script>

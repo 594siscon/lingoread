@@ -21,7 +21,8 @@
     pendingRemoteProgress: null,
     flashcardOpen: false,
     flashcardIndex: 0,
-    flashcardFlipped: false
+    flashcardFlipped: false,
+    editingBookId: null
   };
 
   let scrollSaveTimer = null;
@@ -243,16 +244,25 @@
           </div>
           <div class="book-card-footer">
             <span>${prog.updatedAt ? `${escapeHtml(prog.deviceName || '本機')} · 第 ${chIdx + 1} 章` : '點擊開始閱讀'}</span>
-            <button class="delete-book-btn" data-del-book="${escapeHtml(book.id)}" title="移除書籍">移除</button>
+            <div class="book-card-actions">
+              <button class="book-action-btn" data-edit-book="${escapeHtml(book.id)}" title="修改書名或作者">編輯</button>
+              <button class="book-action-btn danger" data-del-book="${escapeHtml(book.id)}" title="移除書籍">移除</button>
+            </div>
           </div>
         </div>
       `;
 
       card.addEventListener('click', (e) => {
+        const editBtn = e.target.closest('[data-edit-book]');
+        if (editBtn) {
+          e.stopPropagation();
+          openEditBookModal(book.id);
+          return;
+        }
         const delBtn = e.target.closest('[data-del-book]');
         if (delBtn) {
           e.stopPropagation();
-          if (confirm(`確定要從書櫃移除《${book.title}》嗎？（將同步移除）`)) {
+          if (confirm(`確定要移除《${book.title}》嗎？（所有同步裝置將一併移除）`)) {
             StorageSync.deleteBook(book.id).then(() => {
               if (stateUI.activeBookId === book.id) stateUI.activeBookId = null;
               renderLibrary();
@@ -600,10 +610,10 @@
     const q = stateUI.vocabSearch.trim().toLowerCase();
     const list = q
       ? allItems.filter((v) =>
-          `${v.word || ''} ${v.meaning || ''} ${v.context || ''} ${v.bookTitle || ''}`
-            .toLowerCase()
-            .includes(q)
-        )
+        `${v.word || ''} ${v.meaning || ''} ${v.context || ''} ${v.bookTitle || ''}`
+          .toLowerCase()
+          .includes(q)
+      )
       : allItems;
 
     const container = $('vocabList');
@@ -716,6 +726,26 @@
     } else {
       $('googleSignedOutBox').style.display = 'flex';
       $('googleSignedInBox').style.display = 'none';
+    }
+  }
+
+  function openEditBookModal(bookId) {
+    const book = StorageSync.getBook(bookId);
+    if (!book) return;
+    stateUI.editingBookId = bookId;
+    $('editBookTitleInput').value = book.title || '';
+    $('editBookAuthorInput').value = book.author || '';
+    $('editBookModal').classList.add('open');
+    setTimeout(() => {
+      $('editBookTitleInput').focus();
+      $('editBookTitleInput').select();
+    }, 60);
+  }
+
+  function updateReaderRunningTitle(book) {
+    const el = $('bookRunningTitle');
+    if (el && book) {
+      el.textContent = `${book.title}${book.author ? ' · ' + book.author : ''}`;
     }
   }
 
@@ -1089,6 +1119,44 @@
       downloadFile('lingoread-anki.csv', '\uFEFF' + rows.join('\n'), 'text/csv;charset=utf-8');
     });
 
+    $('bookRunningTitle')?.addEventListener('click', () => {
+      if (stateUI.activeBookId) openEditBookModal(stateUI.activeBookId);
+    });
+
+    async function handleSaveEditBook() {
+      const bookId = stateUI.editingBookId;
+      const book = bookId && StorageSync.getBook(bookId);
+      if (!book) return;
+
+      const newTitle = $('editBookTitleInput').value.trim();
+      const newAuthor = $('editBookAuthorInput').value.trim();
+      if (!newTitle) {
+        showToast('書名不能為空');
+        $('editBookTitleInput').focus();
+        return;
+      }
+
+      book.title = newTitle;
+      book.author = newAuthor;
+      await StorageSync.saveBook(book);
+
+      $('editBookModal').classList.remove('open');
+      stateUI.editingBookId = null;
+      renderLibrary();
+      if (stateUI.activeBookId === bookId) {
+        updateReaderRunningTitle(book);
+      }
+      showToast(`已更新書名為《${newTitle}》`);
+    }
+
+    $('saveEditBookBtn')?.addEventListener('click', handleSaveEditBook);
+    $('editBookTitleInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleSaveEditBook();
+    });
+    $('editBookAuthorInput')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleSaveEditBook();
+    });
+
     $('saveDeviceNameBtn')?.addEventListener('click', () => {
       const name = $('deviceNameInput').value.trim() || '我的裝置';
       StorageSync.updateDeviceMeta({ deviceName: name });
@@ -1284,6 +1352,10 @@
       if (stateUI.currentView === 'library' && (scope === 'books' || scope === 'progress' || scope === 'all')) {
         renderLibrary();
       }
+      if (stateUI.currentView === 'reader' && (scope === 'books' || scope === 'all') && stateUI.activeBookId) {
+        const activeBook = StorageSync.getBook(stateUI.activeBookId);
+        if (activeBook) updateReaderRunningTitle(activeBook);
+      }
       if (stateUI.currentView === 'vocab' && (scope === 'vocab' || scope === 'all')) {
         renderVocab();
       }
@@ -1318,7 +1390,7 @@
     }
 
     if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js').catch(() => { });
     }
   }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lingoread-pwa-v8';
+const CACHE_NAME = 'lingoread-pwa-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,6 @@ const ASSETS = [
   './css/styles.css',
   './js/sample-books.js',
   './js/parsers.js',
-  './js/qrcode.js',
   './js/translator.js',
   './js/firebase-sync.js',
   './js/storage-sync.js',
