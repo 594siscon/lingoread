@@ -1,13 +1,17 @@
-// LingoRead Main UI Controller
-// Coordinates Bookshelf, Bilingual Reader, Word Popover, TTS, Flashcards, and PC <-> Phone Sync UI
+// LingoRead Main UI Controller (v4 Editorial Edition)
+// Coordinates Tactile Bookshelf, 3-Way Bilingual Reader, Quick Typography Menu, Focus Mode, Word Popover, TTS, Flashcards & Sync
 
 (function () {
   const stateUI = {
     currentView: 'library',
     activeBookId: null,
     activeChapterIndex: 0,
-    bilingualMode: false,
+    displayMode: 'orig', // 'orig' | 'bilingual' | 'trans'
+    focusMode: false,
     batchTranslating: false,
+    libraryFilter: 'ALL',
+    librarySearch: '',
+    vocabSearch: '',
     activeSelection: {
       text: '',
       context: '',
@@ -24,7 +28,6 @@
   let selectionDebounce = null;
   let toastTimer = null;
 
-  // DOM Helpers
   const $ = (id) => document.getElementById(id);
 
   function showToast(msg, duration = 2600) {
@@ -45,30 +48,56 @@
     const utter = new SpeechSynthesisUtterance(text);
     if (/[ãõçáéíóúâêôà]/i.test(text) || langHint === 'pt') {
       utter.lang = 'pt-PT';
-    } else if (/[\u3040-\u30ff]/.test(text) || langHint === 'ja') {
+    } else if (/[\u3040-\u30ff]/i.test(text) || langHint === 'ja') {
       utter.lang = 'ja-JP';
+    } else if (/[\u4e00-\u9fff]/.test(text)) {
+      utter.lang = 'zh-HK';
     } else {
       utter.lang = 'en-US';
     }
-    utter.rate = 0.95;
+    utter.rate = 0.96;
     window.speechSynthesis.speak(utter);
   }
 
-  // Apply Visual Theme & Typography
+  // Apply Visual Theme & Editorial Typography Variables
   function applyVisualSettings() {
     const s = StorageSync.getSettings();
-    document.documentElement.setAttribute('data-theme', s.theme || 'sepia');
-    document.documentElement.style.setProperty('--reader-font-size', (s.fontSize || 19) + 'px');
-    document.documentElement.style.setProperty('--reader-line-height', String(s.lineHeight || 1.8));
+    const theme = s.theme || 'sepia';
+    const fontSize = s.fontSize || 19;
+    const lineHeight = s.lineHeight || 1.85;
+    const pageWidth = s.pageWidth || '780px';
+    const textAlign = s.textAlign || 'justify';
+
+    document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.style.setProperty('--reader-font-size', fontSize + 'px');
+    document.documentElement.style.setProperty('--reader-line-height', String(lineHeight));
+    document.documentElement.style.setProperty('--reader-width', pageWidth);
+    document.documentElement.style.setProperty('--reader-text-align', textAlign);
+
     const family =
       s.fontFamily === 'sans'
-        ? '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif'
-        : 'Georgia, "Iowan Old Style", "Noto Serif TC", "Songti TC", "PMingLiU", serif';
+        ? '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif'
+        : '"Literata", "Iowan Old Style", Georgia, "Noto Serif TC", "Songti TC", "PMingLiU", serif';
     document.documentElement.style.setProperty('--reader-font-family', family);
 
-    document.querySelectorAll('.theme-swatch').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.setTheme === (s.theme || 'sepia'));
+    if ($('fontSizeReadout')) $('fontSizeReadout').textContent = fontSize + 'px';
+
+    document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.setTheme === theme);
     });
+    document.querySelectorAll('#pageWidthGroup [data-width]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.width === pageWidth);
+    });
+    document.querySelectorAll('#textAlignGroup [data-align]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.align === textAlign);
+    });
+  }
+
+  function setFocusMode(enabled) {
+    stateUI.focusMode = Boolean(enabled);
+    document.body.classList.toggle('focus-mode', stateUI.focusMode);
+    const btn = $('toggleFocusModeBtn');
+    if (btn) btn.classList.toggle('accent-subtle', stateUI.focusMode);
   }
 
   // Navigation Switching
@@ -84,6 +113,10 @@
       }
     }
 
+    if (viewName !== 'reader' && stateUI.focusMode) {
+      setFocusMode(false);
+    }
+
     stateUI.currentView = viewName;
     document.querySelectorAll('.view-panel').forEach((p) => {
       p.classList.toggle('active', p.id === `view-${viewName}`);
@@ -93,27 +126,98 @@
     });
 
     hideSelectionPopover();
+    $('typoPopover')?.classList.remove('open');
 
     if (viewName === 'library') renderLibrary();
     if (viewName === 'vocab') renderVocab();
   }
 
   // =========================================================================
-  // 1. Library View
+  // 1. Library View (Continue Spotlight + Search/Filter + 3D Book Cards)
   // =========================================================================
+  function renderContinueSpotlight(allBooks) {
+    const spot = $('continueReadingSpot');
+    if (!spot) return;
+
+    let latestBook = null;
+    let latestProg = null;
+
+    for (const b of allBooks) {
+      const p = StorageSync.getProgress(b.id);
+      if (p && p.updatedAt > 0) {
+        if (!latestProg || p.updatedAt > latestProg.updatedAt) {
+          latestProg = p;
+          latestBook = b;
+        }
+      }
+    }
+
+    if (!latestBook || !latestProg) {
+      spot.style.display = 'none';
+      return;
+    }
+
+    const totalCh = (latestBook.chapters && latestBook.chapters.length) || 1;
+    const chIdx = Math.min(latestProg.chapterIndex || 0, totalCh - 1);
+    const chTitle = (latestBook.chapters[chIdx] && latestBook.chapters[chIdx].title) || `第 ${chIdx + 1} 章`;
+    const overallPct = Math.min(
+      100,
+      Math.round(((chIdx + (latestProg.scrollPercent || 0) / 100) / totalCh) * 100)
+    );
+    const initialChar = (latestBook.title || 'B').trim().charAt(0).toUpperCase();
+
+    spot.style.display = 'flex';
+    spot.innerHTML = `
+      <div class="spotlight-left">
+        <div class="spotlight-mini-cover" style="background: linear-gradient(145deg, ${escapeHtml(latestBook.coverColor || '#1e3a5f')}, #0f172a);">
+          ${escapeHtml(initialChar)}
+        </div>
+        <div class="spotlight-info">
+          <div class="spotlight-tag">CONTINUE READING · 繼續上次閱讀 (${overallPct}%)</div>
+          <div class="spotlight-title">${escapeHtml(latestBook.title)}</div>
+          <div class="spotlight-sub">${escapeHtml(chTitle)} · 最後更新於 ${escapeHtml(latestProg.deviceName || '本機')}</div>
+        </div>
+      </div>
+      <button class="icon-btn primary" id="spotlightResumeBtn">接續閱讀 →</button>
+    `;
+
+    spot.querySelector('#spotlightResumeBtn').addEventListener('click', () => {
+      openBook(latestBook.id);
+    });
+  }
+
   function renderLibrary() {
     const grid = $('booksGrid');
-    const books = StorageSync.getBooks();
+    const allBooks = StorageSync.getBooks();
+    renderContinueSpotlight(allBooks);
 
-    if (books.length === 0) {
-      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:48px 20px;color:var(--text-secondary);">
-        書櫃目前是空的，請點擊上方「匯入書籍」或「貼上外文文章」開始閱讀！
+    const q = stateUI.librarySearch.trim().toLowerCase();
+    const fmtFilter = stateUI.libraryFilter;
+
+    const filtered = allBooks.filter((b) => {
+      const fmt = (b.format || 'TXT').toUpperCase();
+      if (fmtFilter === 'PDF' && fmt !== 'PDF') return false;
+      if (fmtFilter === 'EPUB' && fmt !== 'EPUB') return false;
+      if (fmtFilter === 'TEXT' && (fmt === 'PDF' || fmt === 'EPUB')) return false;
+
+      if (q) {
+        const hay = `${b.title || ''} ${b.author || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:52px 20px;color:var(--text-secondary);">
+        ${allBooks.length === 0
+          ? '書櫃目前是空的，請點擊上方「匯入書籍」或「貼上文章」開始閱讀！'
+          : '找不到符合篩選條件的書籍'}
       </div>`;
       return;
     }
 
     grid.innerHTML = '';
-    for (const book of books) {
+    for (const book of filtered) {
       const prog = StorageSync.getProgress(book.id);
       const totalCh = (book.chapters && book.chapters.length) || 1;
       const chIdx = Math.min(prog.chapterIndex || 0, totalCh - 1);
@@ -125,21 +229,21 @@
       const card = document.createElement('div');
       card.className = 'book-card';
       card.innerHTML = `
-        <div class="book-cover" style="background: linear-gradient(135deg, ${escapeHtml(book.coverColor || '#1e3a5f')}, #111827);">
+        <div class="book-cover" style="background: linear-gradient(140deg, ${escapeHtml(book.coverColor || '#1e3a5f')} 0%, #111827 100%);">
           <span class="book-badge">${escapeHtml(book.format || 'BOOK')} · ${totalCh} 章</span>
           <div class="book-cover-title">${escapeHtml(book.title)}</div>
         </div>
         <div class="book-card-body">
           <div class="book-meta">
-            <span>${escapeHtml(book.author || '未知作者')}</span>
-            <span style="font-weight:600;color:var(--accent);">${overallPct}%</span>
+            <span class="book-author-name">${escapeHtml(book.author || '未知作者')}</span>
+            <span style="font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;">${overallPct}%</span>
           </div>
           <div class="progress-track">
             <div class="progress-fill" style="width:${overallPct}%;"></div>
           </div>
           <div class="book-card-footer">
-            <span>${prog.updatedAt ? `${escapeHtml(prog.deviceName || '本機')} · 第 ${chIdx + 1} 章` : '尚未開始閱讀'}</span>
-            <button class="delete-book-btn" data-del-book="${escapeHtml(book.id)}" title="移除書籍">🗑️</button>
+            <span>${prog.updatedAt ? `${escapeHtml(prog.deviceName || '本機')} · 第 ${chIdx + 1} 章` : '點擊開始閱讀'}</span>
+            <button class="delete-book-btn" data-del-book="${escapeHtml(book.id)}" title="移除書籍">移除</button>
           </div>
         </div>
       `;
@@ -165,7 +269,7 @@
   }
 
   // =========================================================================
-  // 2. Reader View & Bilingual Translation
+  // 2. Reader View & 3-Way Bilingual Display ('orig' | 'bilingual' | 'trans')
   // =========================================================================
   function openBook(bookId, explicitChapter, explicitScrollPct) {
     const book = StorageSync.getBook(bookId);
@@ -180,7 +284,6 @@
       ? explicitScrollPct
       : (prog.scrollPercent || 0);
 
-    // Populate chapter selector
     const sel = $('chapterSelect');
     sel.innerHTML = '';
     book.chapters.forEach((ch, idx) => {
@@ -190,8 +293,36 @@
       sel.appendChild(opt);
     });
 
+    if ($('bookRunningTitle')) {
+      $('bookRunningTitle').textContent = `${book.title}${book.author ? ' · ' + book.author : ''}`;
+    }
+
     switchView('reader');
     loadChapter(chIdx, targetPct);
+  }
+
+  function applyDisplayModeToDom() {
+    const mode = stateUI.displayMode;
+    document.querySelectorAll('#displayModeGroup [data-disp-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.dispMode === mode);
+    });
+
+    const container = $('readerParagraphs');
+    if (!container) return;
+    container.classList.toggle('mode-trans-only', mode === 'trans');
+
+    if (mode === 'orig') {
+      container.querySelectorAll('.para-translation').forEach((el) => {
+        if (el.dataset.manualOpen !== '1') {
+          el.style.display = 'none';
+        }
+      });
+    } else {
+      container.querySelectorAll('.para-translation').forEach((el) => {
+        if (el.textContent.trim()) el.style.display = 'block';
+      });
+      batchTranslateCurrentChapter();
+    }
   }
 
   function loadChapter(chapterIndex, restoreScrollPercent = 0) {
@@ -210,6 +341,9 @@
 
     const container = $('readerParagraphs');
     container.innerHTML = '';
+    container.classList.toggle('mode-trans-only', stateUI.displayMode === 'trans');
+
+    const showTransByDefault = stateUI.displayMode === 'bilingual' || stateUI.displayMode === 'trans';
 
     chapter.paragraphs.forEach((paraText, pIdx) => {
       const cached = StorageSync.getCachedTranslation(
@@ -223,19 +357,25 @@
       block.className = 'para-block';
       block.dataset.paraIndex = String(pIdx);
 
-      const showTrans = Boolean(cached && (stateUI.bilingualMode || block.dataset.manualOpen === '1'));
-
       block.innerHTML = `
         <div class="para-orig-row">
           <div class="para-orig-text">${escapeHtml(paraText)}</div>
-          <button class="para-trans-btn ${cached ? 'has-trans' : ''}" data-trans-idx="${pIdx}" title="翻譯或切換此段雙語對照">譯</button>
+          <div class="para-side-actions ${cached ? 'has-trans' : ''}" id="para-actions-${pIdx}">
+            <button class="para-action-pill" data-speak-idx="${pIdx}" title="朗讀此段原文">🔊</button>
+            <button class="para-action-pill ${cached ? 'active-pill' : ''}" data-trans-idx="${pIdx}" title="翻譯或切換此段雙語對照">譯</button>
+          </div>
         </div>
-        <div class="para-translation" id="para-trans-${pIdx}" style="display:${stateUI.bilingualMode && cached ? 'block' : 'none'};">
+        <div class="para-translation" id="para-trans-${pIdx}" style="display:${showTransByDefault && cached ? 'block' : 'none'};">
           ${cached ? escapeHtml(cached.text) : ''}
         </div>
       `;
 
-      block.querySelector('.para-trans-btn').addEventListener('click', (e) => {
+      block.querySelector('[data-speak-idx]').addEventListener('click', (e) => {
+        e.stopPropagation();
+        speakText(paraText, book.language);
+      });
+
+      block.querySelector('[data-trans-idx]').addEventListener('click', (e) => {
         e.stopPropagation();
         toggleOrTranslateSingleParagraph(pIdx);
       });
@@ -249,7 +389,6 @@
       container.appendChild(block);
     });
 
-    // Restore scroll position smoothly
     const stage = $('mainStage');
     requestAnimationFrame(() => {
       const maxScroll = Math.max(0, stage.scrollHeight - stage.clientHeight);
@@ -257,7 +396,7 @@
       updateScrollIndicator();
     });
 
-    if (stateUI.bilingualMode) {
+    if (showTransByDefault) {
       batchTranslateCurrentChapter();
     }
   }
@@ -277,14 +416,17 @@
         transBox.textContent = cached.text;
         transBox.style.display = 'block';
       } else {
-        transBox.style.display = transBox.style.display === 'none' ? 'block' : 'none';
+        const willOpen = transBox.style.display === 'none';
+        transBox.style.display = willOpen ? 'block' : 'none';
+        transBox.dataset.manualOpen = willOpen ? '1' : '0';
       }
       return;
     }
 
     transBox.style.display = 'block';
+    transBox.dataset.manualOpen = '1';
     transBox.classList.add('loading');
-    transBox.textContent = 'AI 翻譯中...';
+    transBox.textContent = '正在翻譯段落...';
 
     try {
       const res = await TranslatorEngine.translateParagraph(paraText, settings);
@@ -304,8 +446,10 @@
           latestBox.style.cursor = '';
           latestBox.textContent = res.text;
         }
+        const actionsWrap = $(`para-actions-${paraIndex}`);
+        if (actionsWrap) actionsWrap.classList.add('has-trans');
         const btn = document.querySelector(`[data-trans-idx="${paraIndex}"]`);
-        if (btn) btn.classList.add('has-trans');
+        if (btn) btn.classList.add('active-pill');
       }
     } catch (err) {
       transBox.classList.remove('loading');
@@ -325,12 +469,14 @@
 
     stateUI.batchTranslating = true;
     const btn = $('translateVisibleChapterBtn');
-    const origLabel = btn.textContent;
-    btn.textContent = '⏳ 翻譯中...';
+    const origHtml = btn.innerHTML;
+    btn.textContent = '⏳ 翻譯本章中...';
 
     try {
       for (let i = 0; i < chapter.paragraphs.length; i++) {
         if (stateUI.activeBookId !== book.id || stateUI.activeChapterIndex !== chIdx) break;
+        if (stateUI.displayMode === 'orig') break;
+
         const cached = StorageSync.getCachedTranslation(book.id, chIdx, i, settings.targetLang);
         const box = $(`para-trans-${i}`);
         if (cached) {
@@ -345,16 +491,18 @@
       }
     } finally {
       stateUI.batchTranslating = false;
-      btn.textContent = origLabel;
+      btn.innerHTML = origHtml;
     }
   }
 
   function updateScrollIndicator() {
-    if (stateUI.currentView !== 'reader' || !stateUI.activeBookId) return;
+    if (stateUI.currentView !== 'reader' || !stateUI.activeBookId) return 0;
     const stage = $('mainStage');
     const maxScroll = Math.max(1, stage.scrollHeight - stage.clientHeight);
     const pct = Math.min(100, Math.max(0, (stage.scrollTop / maxScroll) * 100));
     $('readingPercentText').textContent = Math.round(pct) + '%';
+    const hairline = $('readingHairlineFill');
+    if (hairline) hairline.style.width = pct.toFixed(1) + '%';
     return pct;
   }
 
@@ -369,7 +517,6 @@
     const selectedText = sel.toString().replace(/\s+/g, ' ').trim();
     if (!selectedText || selectedText.length > 450) return;
 
-    // Ensure selection is inside readerParagraphs original text
     const anchorEl = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     if (!anchorEl || !anchorEl.closest('.para-orig-text')) return;
 
@@ -397,12 +544,12 @@
     pop.classList.add('visible');
 
     if (!isMobile && rect) {
-      const popWidth = Math.min(390, window.innerWidth - 24);
+      const popWidth = Math.min(400, window.innerWidth - 24);
       let left = rect.left + rect.width / 2 - popWidth / 2;
       left = Math.max(12, Math.min(left, window.innerWidth - popWidth - 12));
-      let top = rect.bottom + 10;
-      if (top + 220 > window.innerHeight) {
-        top = Math.max(12, rect.top - 190);
+      let top = rect.bottom + 12;
+      if (top + 230 > window.innerHeight) {
+        top = Math.max(12, rect.top - 195);
       }
       pop.style.left = `${left}px`;
       pop.style.top = `${top}px`;
@@ -444,18 +591,34 @@
   // =========================================================================
   function updateVocabBadge() {
     const count = StorageSync.getVocabList().length;
-    $('vocabCountBadge').textContent = `(${count})`;
+    $('vocabCountBadge').textContent = String(count);
   }
 
   function renderVocab() {
     updateVocabBadge();
-    const list = StorageSync.getVocabList();
+    const allItems = StorageSync.getVocabList();
+    const q = stateUI.vocabSearch.trim().toLowerCase();
+    const list = q
+      ? allItems.filter((v) =>
+          `${v.word || ''} ${v.meaning || ''} ${v.context || ''} ${v.bookTitle || ''}`
+            .toLowerCase()
+            .includes(q)
+        )
+      : allItems;
+
     const container = $('vocabList');
 
-    if (list.length === 0) {
+    if (allItems.length === 0) {
       $('flashcardStage').classList.remove('visible');
-      container.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:48px 20px;color:var(--text-secondary);">
-        生字本目前還沒有單字。在閱讀器中<strong>反白任意單字或佳句</strong>，點選浮動卡上的「⭐ 收藏」即可跨裝置同步複習！
+      container.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:52px 20px;color:var(--text-secondary);">
+        生字本目前還沒有收藏。在閱讀器中<strong>反白任意單字或佳句</strong>，點選浮動卡上的「⭐ 收藏」即可跨裝置同步複習！
+      </div>`;
+      return;
+    }
+
+    if (list.length === 0) {
+      container.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:42px 20px;color:var(--text-secondary);">
+        找不到符合「${escapeHtml(stateUI.vocabSearch)}」的生字
       </div>`;
       return;
     }
@@ -467,14 +630,14 @@
       card.innerHTML = `
         <div class="vocab-word-row">
           <span class="vocab-word">${escapeHtml(item.word)}</span>
-          <div style="display:flex;gap:4px;">
+          <div style="display:flex;gap:5px;">
             <button class="mini-btn" data-speak-vocab="${escapeHtml(item.id)}" title="發音">🔊</button>
-            <button class="mini-btn" data-del-vocab="${escapeHtml(item.id)}" title="刪除">🗑️</button>
+            <button class="mini-btn" data-del-vocab="${escapeHtml(item.id)}" title="刪除">移除</button>
           </div>
         </div>
         <div class="vocab-meaning">${escapeHtml(item.meaning)}</div>
         ${item.context ? `<div class="vocab-context">“${escapeHtml(item.context)}”</div>` : ''}
-        <div style="font-size:11.5px;color:var(--text-muted);">來源：${escapeHtml(item.bookTitle || '閱讀器收藏')}</div>
+        <div style="font-size:11.5px;color:var(--text-muted);margin-top:auto;">出自：《${escapeHtml(item.bookTitle || '閱讀器收藏')}》</div>
       `;
 
       card.querySelector('[data-speak-vocab]').addEventListener('click', () => {
@@ -483,7 +646,7 @@
       card.querySelector('[data-del-vocab]').addEventListener('click', () => {
         StorageSync.deleteVocabItem(item.id).then(() => {
           renderVocab();
-          showToast('已刪除生字');
+          showToast('已移除生字');
         });
       });
 
@@ -506,8 +669,8 @@
 
     $('flashcardFront').textContent = item.word;
     $('flashcardBack').innerHTML = `
-      <div style="white-space:pre-wrap;margin-bottom:8px;">${escapeHtml(item.meaning)}</div>
-      ${item.context ? `<div style="font-size:13px;color:var(--text-secondary);font-style:italic;">“${escapeHtml(item.context)}”</div>` : ''}
+      <div style="white-space:pre-wrap;margin-bottom:10px;">${escapeHtml(item.meaning)}</div>
+      ${item.context ? `<div style="font-family:'Literata',Georgia,serif;font-size:13.5px;color:var(--text-secondary);font-style:italic;">“${escapeHtml(item.context)}”</div>` : ''}
     `;
     $('flashcardBack').style.display = stateUI.flashcardFlipped ? 'block' : 'none';
     $('flashcardCounter').textContent = `${stateUI.flashcardIndex + 1} / ${list.length}`;
@@ -552,7 +715,7 @@
     } else {
       wrap.textContent = info
         ? `電腦主機名稱：${info.machineName}（手機連相同 Wi-Fi 掃碼即自動配對）`
-        : '目前為純靜態網頁模式（可使用下方 GitHub Gist 或執行電腦端 啟動閱讀器.bat 開啟區網同步）';
+        : '目前為雲端網頁模式（可直接掃碼在手機開啟，並搭配下方 GitHub Gist 跨網同步）';
     }
   }
 
@@ -569,8 +732,8 @@
     $('aiModelInput').value = s.aiModel || '';
     $('syncApiKeyCheckbox').checked = s.syncApiKey !== false;
     $('fontFamilySelect').value = s.fontFamily || 'serif';
-    $('lineHeightRange').value = String(s.lineHeight || 1.8);
-    $('lineHeightLabel').textContent = String(s.lineHeight || 1.8);
+    $('lineHeightRange').value = String(s.lineHeight || 1.85);
+    $('lineHeightLabel').textContent = String(s.lineHeight || 1.85);
 
     highlightPresetChip(s.aiPreset || 'free_builtin');
     $('settingsModal').classList.add('open');
@@ -597,7 +760,8 @@
   // Event Listeners Binding
   // =========================================================================
   function bindEvents() {
-    // Navigation tabs (Desktop & Mobile)
+    $('brandHomeTrigger')?.addEventListener('click', () => switchView('library'));
+
     document.querySelectorAll('[data-nav]').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.nav));
     });
@@ -616,6 +780,27 @@
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop) backdrop.classList.remove('open');
       });
+    });
+
+    // Library Filter Pills & Search
+    document.querySelectorAll('#libraryFormatFilters [data-filter]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        stateUI.libraryFilter = pill.dataset.filter;
+        document.querySelectorAll('#libraryFormatFilters [data-filter]').forEach((p) => {
+          p.classList.toggle('active', p === pill);
+        });
+        renderLibrary();
+      });
+    });
+
+    $('librarySearchInput')?.addEventListener('input', (e) => {
+      stateUI.librarySearch = e.target.value || '';
+      renderLibrary();
+    });
+
+    $('vocabSearchInput')?.addEventListener('input', (e) => {
+      stateUI.vocabSearch = e.target.value || '';
+      renderVocab();
     });
 
     // File Import (PDF / EPUB / TXT / MD)
@@ -674,7 +859,7 @@
       }
     });
 
-    // Reader Controls
+    // Reader Chapter Controls
     $('chapterSelect').addEventListener('change', (e) => {
       const idx = Number(e.target.value);
       loadChapter(idx, 0);
@@ -698,25 +883,31 @@
       }
     });
 
-    $('toggleBilingualBtn').addEventListener('click', () => {
-      stateUI.bilingualMode = !stateUI.bilingualMode;
-      $('toggleBilingualBtn').classList.toggle('active-toggle', stateUI.bilingualMode);
-      if (stateUI.bilingualMode) {
-        document.querySelectorAll('.para-translation').forEach((el) => {
-          if (el.textContent.trim()) el.style.display = 'block';
-        });
-        batchTranslateCurrentChapter();
-      } else {
-        document.querySelectorAll('.para-translation').forEach((el) => {
-          el.style.display = 'none';
-        });
-      }
+    // 3-Way Display Mode Switch ('orig' | 'bilingual' | 'trans')
+    document.querySelectorAll('#displayModeGroup [data-disp-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        stateUI.displayMode = btn.dataset.dispMode;
+        applyDisplayModeToDom();
+      });
     });
 
     $('translateVisibleChapterBtn').addEventListener('click', () => {
-      stateUI.bilingualMode = true;
-      $('toggleBilingualBtn').classList.add('active-toggle');
-      batchTranslateCurrentChapter();
+      if (stateUI.displayMode === 'orig') {
+        stateUI.displayMode = 'bilingual';
+      }
+      applyDisplayModeToDom();
+    });
+
+    // Quick Aa Typography Popover
+    $('toggleTypoMenuBtn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      $('typoPopover').classList.toggle('open');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.typo-dropdown-wrap')) {
+        $('typoPopover')?.classList.remove('open');
+      }
     });
 
     $('quickFontDecBtn').addEventListener('click', async () => {
@@ -724,7 +915,6 @@
       const nextSize = Math.max(14, (s.fontSize || 19) - 1);
       await StorageSync.updateSettings({ fontSize: nextSize });
       applyVisualSettings();
-      showToast(`字體大小：${nextSize}px`);
     });
 
     $('quickFontIncBtn').addEventListener('click', async () => {
@@ -732,7 +922,34 @@
       const nextSize = Math.min(30, (s.fontSize || 19) + 1);
       await StorageSync.updateSettings({ fontSize: nextSize });
       applyVisualSettings();
-      showToast(`字體大小：${nextSize}px`);
+    });
+
+    document.querySelectorAll('#pageWidthGroup [data-width]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await StorageSync.updateSettings({ pageWidth: btn.dataset.width });
+        applyVisualSettings();
+      });
+    });
+
+    document.querySelectorAll('#textAlignGroup [data-align]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        await StorageSync.updateSettings({ textAlign: btn.dataset.align });
+        applyVisualSettings();
+      });
+    });
+
+    // Focus Mode Toggle & Esc shortcut
+    $('toggleFocusModeBtn')?.addEventListener('click', () => {
+      setFocusMode(!stateUI.focusMode);
+      showToast(stateUI.focusMode ? '已進入專注閱讀模式（按 Esc 或再點一次退出）' : '已退出專注模式');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (stateUI.focusMode) setFocusMode(false);
+        hideSelectionPopover();
+        $('typoPopover')?.classList.remove('open');
+      }
     });
 
     // Scroll Progress Tracking
@@ -794,7 +1011,7 @@
       if (!sel.text) return;
       const box = $('popoverExplainText');
       box.classList.add('visible');
-      box.textContent = '🧠 AI 正在分析語境與文法結構...';
+      box.textContent = '✨ AI 正在分析語境與文法結構...';
       try {
         const settings = StorageSync.getSettings();
         const explanation = await TranslatorEngine.explainGrammarAndContext(
@@ -953,7 +1170,7 @@
         );
         alert(`✅ 連線成功！\n使用引擎：${res.engine}\n測試譯文：${res.text}`);
       } catch (err) {
-        alert(`❌ 連線失敗：\n${err.message}\n\n請檢查 API Key 是否正確，或先切換至「🆓 免 Key 開箱即用翻譯」。`);
+        alert(`❌ 連線失敗：\n${err.message}\n\n請檢查 API Key 是否正確，或先切換至「🆓 免 Key 快速翻譯」。`);
       } finally {
         btn.textContent = '🧪 測試翻譯連線';
       }
@@ -974,7 +1191,7 @@
       });
       applyVisualSettings();
       $('settingsModal').classList.remove('open');
-      showToast('✅ AI 翻譯引擎與外觀設定已儲存');
+      showToast('✅ AI 翻譯引擎與排版設定已儲存');
     });
 
     // Cross-Device Progress Handoff Banner
@@ -1006,7 +1223,7 @@
     StorageSync.onRemoteProgress((prog, book) => {
       stateUI.pendingRemoteProgress = prog;
       $('syncResumeText').textContent =
-        `📱 ${prog.deviceName || '另一台裝置'} 剛讀到《${book.title}》第 ${(prog.chapterIndex || 0) + 1} 章 (${Math.round(prog.scrollPercent || 0)}%)`;
+        `${prog.deviceName || '另一台裝置'} 剛讀到《${book.title}》第 ${(prog.chapterIndex || 0) + 1} 章 (${Math.round(prog.scrollPercent || 0)}%)`;
       $('syncResumeBanner').classList.add('visible');
       if (stateUI.currentView === 'library') renderLibrary();
     });

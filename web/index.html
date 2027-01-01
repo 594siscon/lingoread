@@ -6,24 +6,41 @@
   <meta name="theme-color" content="#1e3a5f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>閱譯 LingoRead — 電腦手機同步 AI 翻譯閱讀器</title>
+  <title>閱譯 LingoRead — 跨裝置雙語智慧閱讀器</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <!-- Editorial Reading Typography Fonts (Non-blocking with graceful local fallback) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <div class="app-shell" id="appShell">
     <!-- Top Header -->
-    <header class="top-header">
-      <div class="brand-group">
+    <header class="top-header" id="topHeader">
+      <div class="brand-group" id="brandHomeTrigger" title="返回書櫃">
         <img src="./icon.svg" alt="LingoRead" class="brand-logo" />
-        <span class="brand-title">閱譯 LingoRead</span>
+        <div class="brand-text-col">
+          <span class="brand-title">閱譯 LingoRead</span>
+          <span class="brand-subtitle">Bilingual AI Reader</span>
+        </div>
       </div>
 
-      <nav class="desktop-nav">
-        <button class="nav-tab active" data-nav="library">📚 書櫃</button>
-        <button class="nav-tab" data-nav="reader">📖 閱讀器</button>
-        <button class="nav-tab" data-nav="vocab">⭐ 生字本 <span id="vocabCountBadge">(0)</span></button>
+      <nav class="desktop-nav" aria-label="主導覽">
+        <button class="nav-tab active" data-nav="library">
+          <svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
+          <span>書櫃</span>
+        </button>
+        <button class="nav-tab" data-nav="reader">
+          <svg class="ui-icon" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+          <span>閱讀器</span>
+        </button>
+        <button class="nav-tab" data-nav="vocab">
+          <svg class="ui-icon" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          <span>生字本</span>
+          <span class="badge-pill" id="vocabCountBadge">0</span>
+        </button>
       </nav>
 
       <div class="header-actions">
@@ -31,7 +48,10 @@
           <span class="sync-dot" id="syncStatusDot"></span>
           <span id="syncStatusLabel">同步就緒</span>
         </button>
-        <button class="icon-btn" id="openSettingsModalBtn" title="AI 翻譯引擎與排版設定">⚙️ AI / 外觀</button>
+        <button class="icon-btn" id="openSettingsModalBtn" title="AI 翻譯引擎與閱讀排版設定">
+          <svg class="ui-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span class="hide-xs">設定</span>
+        </button>
       </div>
     </header>
 
@@ -39,90 +59,206 @@
     <main class="main-stage" id="mainStage">
       <!-- Cross-device Resume Notification Banner -->
       <div class="sync-resume-banner" id="syncResumeBanner">
-        <span id="syncResumeText">📱 偵測到另一台裝置有更新的閱讀進度</span>
-        <div style="display:flex;gap:6px;">
-          <button class="mini-btn" id="syncResumeJumpBtn" style="border-color:var(--accent);color:var(--accent);font-weight:600;">接續閱讀</button>
+        <div class="resume-banner-msg">
+          <span class="resume-pulse-dot"></span>
+          <span id="syncResumeText">偵測到另一台裝置有更新的閱讀進度</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button class="mini-btn accent-btn" id="syncResumeJumpBtn">接續閱讀</button>
           <button class="mini-btn" id="syncResumeDismissBtn">✕</button>
         </div>
       </div>
 
-      <!-- 1. Library View -->
+      <!-- ===============================================================
+           1. Library View
+           =============================================================== -->
       <section class="view-panel active" id="view-library">
         <div class="container-wide">
+          <!-- Hero & Quick Actions -->
           <div class="library-hero">
-            <div>
-              <h1>我的跨裝置同步書櫃</h1>
-              <p>支援匯入 PDF、EPUB、Markdown、TXT 電子書或直接貼上外語文章（英 / 葡 / 日 / 法等），進度與生字自動同步至手機。</p>
+            <div class="hero-copy">
+              <div class="hero-eyebrow">CROSS-DEVICE AI READER</div>
+              <h1>沉浸式雙語書櫃</h1>
+              <p>支援 PDF 自動斷行重組、EPUB、Markdown 與外文剪貼，進度與生字跨電腦手機即時同步。</p>
             </div>
             <div class="hero-buttons">
               <label class="icon-btn primary" style="cursor:pointer;">
-                📂 匯入書籍 (PDF / EPUB / TXT / MD)
+                <svg class="ui-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>匯入書籍 (PDF / EPUB / TXT)</span>
                 <input type="file" id="fileImportInput" accept=".pdf,.epub,.txt,.md,.markdown,application/pdf,application/epub+zip" multiple hidden />
               </label>
-              <button class="icon-btn" id="openPasteModalBtn">✍️ 貼上外文文章</button>
-              <button class="icon-btn" id="manualSyncNowBtn">🔄 立即同步</button>
+              <button class="icon-btn" id="openPasteModalBtn">
+                <svg class="ui-icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <span>貼上文章</span>
+              </button>
+              <button class="icon-btn" id="manualSyncNowBtn" title="立即執行跨裝置同步">
+                <svg class="ui-icon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                <span>同步</span>
+              </button>
             </div>
           </div>
 
+          <!-- Continue Reading Spotlight (Rendered dynamically when there is a recently read book) -->
+          <div id="continueReadingSpot" class="continue-spotlight" style="display:none;"></div>
+
+          <!-- Filter & Search Bar -->
+          <div class="library-filter-bar">
+            <div class="filter-pills" id="libraryFormatFilters">
+              <button class="filter-pill active" data-filter="ALL">全部書籍</button>
+              <button class="filter-pill" data-filter="PDF">PDF</button>
+              <button class="filter-pill" data-filter="EPUB">EPUB</button>
+              <button class="filter-pill" data-filter="TEXT">文章 / TXT</button>
+            </div>
+            <div class="search-input-wrap">
+              <svg class="ui-icon search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="librarySearchInput" class="search-input" placeholder="搜尋書名或作者..." />
+            </div>
+          </div>
+
+          <!-- 3D Tactile Bookshelf Grid -->
           <div class="books-grid" id="booksGrid"></div>
         </div>
       </section>
 
-      <!-- 2. Reader View -->
+      <!-- ===============================================================
+           2. Reader View
+           =============================================================== -->
       <section class="view-panel" id="view-reader">
-        <div class="reader-subbar">
+        <!-- Top Hairline Reading Progress Bar -->
+        <div class="reading-hairline-track">
+          <div class="reading-hairline-fill" id="readingHairlineFill"></div>
+        </div>
+
+        <div class="reader-subbar" id="readerSubbar">
           <div class="reader-book-info">
-            <button class="icon-btn" id="backToLibraryBtn" title="返回書櫃">← 書櫃</button>
-            <select class="chapter-select" id="chapterSelect" title="切換章節"></select>
-            <span id="readingPercentText" style="font-size:12.5px;color:var(--text-muted);white-space:nowrap;">0%</span>
+            <button class="icon-btn ghost-btn" id="backToLibraryBtn" title="返回書櫃">
+              <svg class="ui-icon" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+              <span class="hide-xs">書櫃</span>
+            </button>
+            <div class="chapter-select-wrap">
+              <select class="chapter-select" id="chapterSelect" title="切換章節"></select>
+            </div>
+            <span class="reading-pct-chip" id="readingPercentText">0%</span>
           </div>
+
           <div class="reader-tools">
-            <button class="icon-btn" id="toggleBilingualBtn" title="開啟或關閉本章雙語段落對照">🌐 雙語對照</button>
-            <button class="icon-btn" id="translateVisibleChapterBtn" title="批次翻譯本章尚未翻譯的段落">✨ 翻譯本章</button>
-            <button class="icon-btn" id="quickFontDecBtn" title="縮小字體">A-</button>
-            <button class="icon-btn" id="quickFontIncBtn" title="放大字體">A+</button>
+            <!-- 3-Way Language Display Segmented Switch -->
+            <div class="segmented-control" id="displayModeGroup" title="切換原文與雙語顯示模式">
+              <button class="seg-btn active" data-disp-mode="orig">原文</button>
+              <button class="seg-btn" data-disp-mode="bilingual">雙語</button>
+              <button class="seg-btn" data-disp-mode="trans">譯文</button>
+            </div>
+            <button class="icon-btn" id="toggleBilingualBtn" style="display:none;">雙語</button>
+
+            <button class="icon-btn accent-subtle" id="translateVisibleChapterBtn" title="自動翻譯本章所有段落">
+              <svg class="ui-icon" viewBox="0 0 24 24"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg>
+              <span>翻譯本章</span>
+            </button>
+
+            <!-- Quick Typography Popover Trigger -->
+            <div class="typo-dropdown-wrap">
+              <button class="icon-btn" id="toggleTypoMenuBtn" title="字級、版寬、對齊與護眼主題">
+                <span style="font-family:Georgia,serif;font-weight:700;font-size:14px;">Aa</span>
+              </button>
+              <div class="typo-popover" id="typoPopover">
+                <div class="typo-row">
+                  <span class="typo-label">字體大小</span>
+                  <div class="typo-stepper">
+                    <button class="mini-btn" id="quickFontDecBtn">A−</button>
+                    <span id="fontSizeReadout" class="typo-val">19px</span>
+                    <button class="mini-btn" id="quickFontIncBtn">A+</button>
+                  </div>
+                </div>
+                <div class="typo-row">
+                  <span class="typo-label">護眼主題</span>
+                  <div class="typo-dots">
+                    <button class="theme-dot" data-set-theme="sepia" style="background:#f5efe2;" title="暖陽羊皮紙"></button>
+                    <button class="theme-dot" data-set-theme="light" style="background:#ffffff;" title="晨曦純淨白"></button>
+                    <button class="theme-dot" data-set-theme="sage" style="background:#e5efe8;" title="松霧護眼綠"></button>
+                    <button class="theme-dot" data-set-theme="dark" style="background:#151a22;" title="星夜深色"></button>
+                  </div>
+                </div>
+                <div class="typo-row">
+                  <span class="typo-label">版面寬度</span>
+                  <div class="segmented-control compact" id="pageWidthGroup">
+                    <button class="seg-btn" data-width="660px">專注</button>
+                    <button class="seg-btn active" data-width="780px">標準</button>
+                    <button class="seg-btn" data-width="940px">寬版</button>
+                  </div>
+                </div>
+                <div class="typo-row">
+                  <span class="typo-label">段落對齊</span>
+                  <div class="segmented-control compact" id="textAlignGroup">
+                    <button class="seg-btn active" data-align="justify">書籍齊行</button>
+                    <button class="seg-btn" data-align="left">自然靠左</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Focus Fullscreen Toggle -->
+            <button class="icon-btn ghost-btn" id="toggleFocusModeBtn" title="切換沉浸專注閱讀模式">
+              <svg class="ui-icon" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </button>
           </div>
         </div>
 
         <article class="reader-paper" id="readerPaper">
-          <h1 class="chapter-heading" id="chapterHeading">請先從書櫃選擇書籍</h1>
+          <header class="chapter-header-block">
+            <div class="book-running-title" id="bookRunningTitle">閱譯 LingoRead</div>
+            <h1 class="chapter-heading" id="chapterHeading">請先從書櫃選擇書籍</h1>
+          </header>
+
           <div class="reader-paragraphs" id="readerParagraphs"></div>
 
-          <div class="chapter-nav-footer">
-            <button class="icon-btn" id="prevChapterBtn">← 上一章</button>
-            <span id="chapterFooterInfo" style="font-size:13px;color:var(--text-muted);"></span>
-            <button class="icon-btn primary" id="nextChapterBtn">下一章 →</button>
-          </div>
+          <footer class="chapter-nav-footer">
+            <button class="icon-btn nav-chapter-btn" id="prevChapterBtn">← 上一章</button>
+            <span id="chapterFooterInfo" class="chapter-footer-meta"></span>
+            <button class="icon-btn primary nav-chapter-btn" id="nextChapterBtn">下一章 →</button>
+          </footer>
         </article>
       </section>
 
-      <!-- 3. Vocabulary & Flashcards View -->
+      <!-- ===============================================================
+           3. Vocabulary & Flashcards View
+           =============================================================== -->
       <section class="view-panel" id="view-vocab">
         <div class="container-wide">
           <div class="vocab-toolbar">
             <div>
-              <h2 style="margin:0 0 4px;">⭐ 同步生字本與佳句收藏</h2>
-              <span style="font-size:13.5px;color:var(--text-secondary);">閱讀時反白單字或句子，即可一鍵收藏並跨電腦與手機複習。</span>
+              <div class="hero-eyebrow">VOCABULARY &amp; HIGHLIGHTS</div>
+              <h2 style="margin:2px 0 6px;font-size:22px;">同步生字本與佳句收藏</h2>
+              <span style="font-size:13.5px;color:var(--text-secondary);">閱讀時反白單字或句子即可一鍵收藏，支援電腦與手機雙向同步複習。</span>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="icon-btn primary" id="toggleFlashcardBtn">🗂️ 抽認卡複習</button>
-              <button class="icon-btn" id="exportVocabMdBtn">⬇️ 匯出 Markdown</button>
-              <button class="icon-btn" id="exportVocabCsvBtn">⬇️ 匯出 Anki CSV</button>
+              <button class="icon-btn primary" id="toggleFlashcardBtn">
+                <svg class="ui-icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+                <span>抽認卡記憶複習</span>
+              </button>
+              <button class="icon-btn" id="exportVocabMdBtn">匯出 Markdown</button>
+              <button class="icon-btn" id="exportVocabCsvBtn">匯出 Anki CSV</button>
             </div>
           </div>
 
           <!-- Flashcard Interactive Mode -->
           <div class="flashcard-stage" id="flashcardStage">
             <div class="flashcard-box" id="flashcardBox" title="點擊翻面查看釋義與例句">
-              <div id="flashcardFront" style="font-size:24px;font-weight:700;color:var(--accent);"></div>
-              <div id="flashcardBack" style="display:none;font-size:15.5px;line-height:1.6;"></div>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:8px;">（點擊卡片翻面）</div>
+              <span class="flashcard-hint-tag">FLASHCARD · 點擊翻面</span>
+              <div id="flashcardFront" class="flashcard-front-word"></div>
+              <div id="flashcardBack" class="flashcard-back-content" style="display:none;"></div>
             </div>
-            <div style="display:flex;justify-content:center;gap:10px;margin-top:14px;">
+            <div class="flashcard-controls">
               <button class="icon-btn" id="prevFlashcardBtn">← 上一張</button>
-              <span id="flashcardCounter" style="align-self:center;font-size:13px;color:var(--text-secondary);">0 / 0</span>
+              <span id="flashcardCounter" class="flashcard-counter">0 / 0</span>
               <button class="icon-btn" id="speakFlashcardBtn">🔊 發音</button>
               <button class="icon-btn primary" id="nextFlashcardBtn">下一張 →</button>
+            </div>
+          </div>
+
+          <div class="vocab-search-row">
+            <div class="search-input-wrap" style="max-width:340px;">
+              <svg class="ui-icon search-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="vocabSearchInput" class="search-input" placeholder="篩選生字、釋義或來源書名..." />
             </div>
           </div>
 
@@ -132,21 +268,21 @@
     </main>
 
     <!-- Mobile Bottom Navigation -->
-    <nav class="mobile-bottom-nav">
+    <nav class="mobile-bottom-nav" id="mobileBottomNav">
       <button class="mobile-nav-btn active" data-nav="library">
-        <span style="font-size:17px;">📚</span>
+        <svg class="ui-icon" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
         <span>書櫃</span>
       </button>
       <button class="mobile-nav-btn" data-nav="reader">
-        <span style="font-size:17px;">📖</span>
+        <svg class="ui-icon" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
         <span>閱讀</span>
       </button>
       <button class="mobile-nav-btn" data-nav="vocab">
-        <span style="font-size:17px;">⭐</span>
+        <svg class="ui-icon" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
         <span>生字本</span>
       </button>
       <button class="mobile-nav-btn" id="mobileSyncBtn">
-        <span style="font-size:17px;">🔄</span>
+        <svg class="ui-icon" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
         <span>手機同步</span>
       </button>
     </nav>
@@ -158,14 +294,14 @@
       <div class="popover-source" id="popoverSourceText"></div>
       <div class="popover-actions-top">
         <button class="mini-btn" id="popoverSpeakBtn" title="語音朗讀">🔊</button>
-        <button class="mini-btn" id="popoverSaveVocabBtn" title="收藏至生字本">⭐ 收藏</button>
+        <button class="mini-btn accent-btn" id="popoverSaveVocabBtn" title="收藏至生字本">⭐ 收藏</button>
         <button class="mini-btn" id="popoverCloseBtn" title="關閉">✕</button>
       </div>
     </div>
-    <div class="popover-result" id="popoverResultText">翻譯中...</div>
+    <div class="popover-result" id="popoverResultText">查詢釋義中...</div>
     <div class="popover-explain" id="popoverExplainText"></div>
     <div class="popover-footer">
-      <button class="mini-btn" id="popoverAiExplainBtn" style="border-color:var(--accent);color:var(--accent);font-weight:600;">🧠 AI 語境與文法拆解</button>
+      <button class="mini-btn accent-outline" id="popoverAiExplainBtn">✨ AI 語境與文法拆解</button>
       <span class="engine-tag" id="popoverEngineTag"></span>
     </div>
   </div>
@@ -174,7 +310,7 @@
   <div class="modal-backdrop" id="pasteModal">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>✍️ 貼上外文文章 / 新聞 / 論文段落</h2>
+        <h2>貼上外文文章 / 新聞 / 論文段落</h2>
         <button class="mini-btn" data-close-modal="pasteModal">✕</button>
       </div>
       <div class="form-group">
@@ -200,7 +336,7 @@
   <div class="modal-backdrop" id="syncModal">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>🔄 電腦 × 手機無縫同步中心</h2>
+        <h2>電腦 × 手機無縫同步中心</h2>
         <button class="mini-btn" data-close-modal="syncModal">✕</button>
       </div>
 
@@ -209,36 +345,36 @@
         <input type="text" id="deviceNameInput" class="form-input" placeholder="例如：我的澳門桌機 / iPhone" />
       </div>
 
-      <div style="padding:14px;background:var(--bg-surface);border-radius:12px;border:1px solid var(--border-color);margin-bottom:16px;">
-        <div style="font-weight:700;margin-bottom:6px;">📱 方式一：同 Wi-Fi 掃碼即時同步（免帳號、毫秒級同步）</div>
-        <div style="font-size:13px;color:var(--text-secondary);line-height:1.5;">
-          電腦執行 <code>啟動閱讀器.bat</code> 後，請將手機連上與電腦<strong>相同的 Wi-Fi</strong>，用手機相機掃描下方 QR Code 即可雙向同步所有書籍、進度、譯文快取與生字本（亦可點選瀏覽器「加入主畫面」離線閱讀）：
+      <div class="modal-card-section">
+        <div class="section-title">📱 方式一：同 Wi-Fi 掃碼即時同步（免帳號、毫秒級同步）</div>
+        <div class="section-desc">
+          電腦執行 <code>啟動閱讀器.bat</code> 後，請將手機連上與電腦<strong>相同的 Wi-Fi</strong>，用手機相機掃描下方 QR Code 即可雙向同步所有書籍、進度、譯文快取與生字本：
         </div>
         <div class="qr-box" id="lanQrContainer">
           <div id="lanQrSvgBox"></div>
-          <div id="lanUrlText" style="margin-top:8px;font-family:monospace;font-weight:700;font-size:14px;">偵測區網網址中...</div>
+          <div id="lanUrlText" class="qr-url-caption">偵測區網網址中...</div>
         </div>
         <div id="lanIpSelectorWrap" style="font-size:12.5px;color:var(--text-secondary);text-align:center;"></div>
       </div>
 
-      <div style="padding:14px;background:var(--bg-surface);border-radius:12px;border:1px solid var(--border-color);margin-bottom:16px;">
-        <div style="font-weight:700;margin-bottom:6px;">☁️ 方式二：出門在外 4G/5G 跨網同步（免費 GitHub Gist 私人雲端）</div>
-        <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;margin-bottom:10px;">
-          若出門在外不在家裡 Wi-Fi，可填入免費的 GitHub Personal Access Token（僅需勾選 <code>gist</code> 權限，澳門免 VPN 直連），即可跨外網同步書櫃、進度與生字本：
+      <div class="modal-card-section" style="margin-bottom:0;">
+        <div class="section-title">☁️ 方式二：出門在外 4G/5G 跨網同步（免費 GitHub Gist 私密雲端）</div>
+        <div class="section-desc" style="margin-bottom:10px;">
+          若搭配雲端網址 <code>594siscon.github.io/lingoread</code> 出門使用，可填入免費的 GitHub Personal Access Token（勾選 <code>gist</code> 權限，澳門免 VPN 直連），即可跨外網同步書櫃、進度與生字本：
         </div>
         <div class="form-group">
           <label>GitHub Personal Access Token (選填)</label>
           <input type="password" id="gistTokenInput" class="form-input" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
         </div>
-        <div class="form-group" style="margin-bottom:8px;">
+        <div class="form-group" style="margin-bottom:10px;">
           <label>Gist ID（首次留空會自動建立專屬私密 Gist，之後將此 ID 填入手機即可配對）</label>
           <input type="text" id="gistIdInput" class="form-input" placeholder="留空自動建立，或貼上既有 Gist ID" />
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="icon-btn primary" id="saveAndTriggerSyncBtn">💾 儲存並立即同步</button>
-          <button class="icon-btn" id="exportBackupJsonBtn">📦 匯出完整同步備份 (.json)</button>
+          <button class="icon-btn primary" id="saveAndTriggerSyncBtn">儲存並立即同步</button>
+          <button class="icon-btn" id="exportBackupJsonBtn">匯出同步備份 (.json)</button>
           <label class="icon-btn" style="cursor:pointer;">
-            📥 匯入備份檔
+            匯入備份檔
             <input type="file" id="importBackupJsonInput" accept=".json" hidden />
           </label>
         </div>
@@ -250,7 +386,7 @@
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal-panel">
       <div class="modal-header">
-        <h2>⚙️ 澳門免費 AI 翻譯引擎 & 閱讀外觀</h2>
+        <h2>AI 翻譯引擎 &amp; 深度排版設定</h2>
         <button class="mini-btn" data-close-modal="settingsModal">✕</button>
       </div>
 
@@ -264,19 +400,19 @@
         </select>
       </div>
 
-      <div style="padding:14px;background:var(--bg-surface);border-radius:12px;border:1px solid var(--border-color);margin-bottom:16px;">
-        <div style="font-weight:700;margin-bottom:4px;">🚀 澳門免 VPN 免費 AI 平台一鍵套用</div>
-        <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:10px;">
-          點擊下方平台即可自動帶入 API 網址與推薦免費模型（若尚未填寫 API Key，系統會自動啟用內建免 Key 基礎翻譯讓您立即體驗）：
+      <div class="modal-card-section">
+        <div class="section-title">🚀 澳門免 VPN 免費 AI 平台一鍵套用</div>
+        <div class="section-desc" style="margin-bottom:10px;">
+          預設已啟用三線自動備援的「免 Key 快速翻譯」；若希望小說與長難句具備真人級語境翻譯與文法拆解，可一鍵套用下方免費 AI 平台：
         </div>
         <div class="preset-chips" id="aiPresetChips">
-          <button class="preset-chip" data-preset="free_builtin">🆓 免 Key 開箱即用翻譯</button>
-          <button class="preset-chip" data-preset="groq">⚡ Groq (極速秒翻免費層)</button>
-          <button class="preset-chip" data-preset="siliconflow">🇨🇳 硅基流動 (Qwen 免費模型)</button>
-          <button class="preset-chip" data-preset="zhipu">📘 智譜 GLM-4-Flash (永久免費)</button>
-          <button class="preset-chip" data-preset="openrouter">🌐 OpenRouter (:free 免費模型)</button>
-          <button class="preset-chip" data-preset="mistral">🇵🇹 Mistral AI (英/葡語強項免費層)</button>
-          <button class="preset-chip" data-preset="ollama">💻 本地 Ollama (離線無限量)</button>
+          <button class="preset-chip" data-preset="free_builtin">🆓 免 Key 快速翻譯</button>
+          <button class="preset-chip" data-preset="groq">⚡ Groq (極速秒翻)</button>
+          <button class="preset-chip" data-preset="siliconflow">🇨🇳 硅基流動 (Qwen 免費)</button>
+          <button class="preset-chip" data-preset="zhipu">📘 智譜 GLM-4-Flash</button>
+          <button class="preset-chip" data-preset="openrouter">🌐 OpenRouter (:free)</button>
+          <button class="preset-chip" data-preset="mistral">🇵🇹 Mistral AI (英/葡強項)</button>
+          <button class="preset-chip" data-preset="ollama">💻 本地 Ollama</button>
         </div>
 
         <div id="aiConfigFields">
@@ -292,7 +428,7 @@
             <label>模型名稱 (Model ID)</label>
             <input type="text" id="aiModelInput" class="form-input" placeholder="llama-3.3-70b-versatile" />
           </div>
-          <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
             <input type="checkbox" id="syncApiKeyCheckbox" checked />
             <label for="syncApiKeyCheckbox" style="margin:0;cursor:pointer;">將此 AI 設定同步至我的手機（免在手機重複輸入 Key）</label>
           </div>
@@ -300,27 +436,27 @@
         </div>
       </div>
 
-      <div style="padding:14px;background:var(--bg-surface);border-radius:12px;border:1px solid var(--border-color);margin-bottom:16px;">
-        <div style="font-weight:700;margin-bottom:10px;">🎨 閱讀主題與字體排版</div>
+      <div class="modal-card-section">
+        <div class="section-title">🎨 閱讀主題與精細字體排版</div>
         <div class="form-group">
           <label>護眼配色主題</label>
           <div class="theme-swatches" id="themeSwatches">
-            <button class="theme-swatch" data-set-theme="sepia" style="background:#fbf7ee;color:#2a2218;">📜 羊皮紙</button>
-            <button class="theme-swatch" data-set-theme="light" style="background:#ffffff;color:#1e293b;">☀️ 純淨白</button>
-            <button class="theme-swatch" data-set-theme="sage" style="background:#eef5f0;color:#1b2b22;">🌿 松石綠</button>
-            <button class="theme-swatch" data-set-theme="dark" style="background:#161b22;color:#e6edf3;">🌙 墨韻夜</button>
+            <button class="theme-swatch" data-set-theme="sepia" style="background:#f5efe2;color:#261f17;">📜 暖陽羊皮紙</button>
+            <button class="theme-swatch" data-set-theme="light" style="background:#ffffff;color:#182230;">☀️ 晨曦純淨白</button>
+            <button class="theme-swatch" data-set-theme="sage" style="background:#e6f0e9;color:#18281f;">🌿 松霧護眼綠</button>
+            <button class="theme-swatch" data-set-theme="dark" style="background:#141920;color:#e2e8f0;">🌙 星夜深色</button>
           </div>
         </div>
         <div class="form-group">
-          <label>字體風格</label>
+          <label>正文排版字體</label>
           <select id="fontFamilySelect" class="form-select">
-            <option value="serif">經典襯線體（適合英文文學、長篇小說）</option>
-            <option value="sans">現代黑體（適合技術文件、手機螢幕）</option>
+            <option value="serif">Literata 書籍襯線體（推薦英文小說、人文經典）</option>
+            <option value="sans">Plus Jakarta 現代無襯線（推薦技術論文、手機閱讀）</option>
           </select>
         </div>
         <div class="form-group" style="margin-bottom:0;">
-          <label>行距寬鬆度：<span id="lineHeightLabel">1.8</span></label>
-          <input type="range" id="lineHeightRange" min="1.4" max="2.2" step="0.1" value="1.8" style="width:100%;" />
+          <label>行距呼吸感：<span id="lineHeightLabel">1.85</span></label>
+          <input type="range" id="lineHeightRange" min="1.45" max="2.25" step="0.05" value="1.85" style="width:100%;" />
         </div>
       </div>
 
