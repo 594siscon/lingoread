@@ -82,24 +82,79 @@ window.TranslatorEngine = (function () {
     return 'en';
   }
 
-  // Zero-Key Free Translation Fallback (MyMemory public endpoint with chunking)
-  async function translateWithFreeFallback(text, targetLang) {
-    const clean = text.trim();
-    if (!clean) return '';
+  // Multi-Tier Zero-Key Free Translation Engine (Google GTX -> Lingva -> MyMemory)
+  async function translateViaGoogleGtx(clean, tgtCode, includeDict) {
+    const gtxTarget = tgtCode === 'en-US' ? 'en' : (tgtCode === 'pt-PT' ? 'pt' : tgtCode);
+    const dtParams = includeDict ? 'dt=t&dt=bd' : 'dt=t';
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(gtxTarget)}&${dtParams}&q=${encodeURIComponent(clean)}`;
 
-    const tgtCode = mapTargetLangToCode(targetLang);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`GTX HTTP ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data) || !Array.isArray(data[0])) {
+      throw new Error('Invalid GTX payload');
+    }
+
+    const mainText = data[0]
+      .map((seg) => (Array.isArray(seg) && seg[0] ? seg[0] : ''))
+      .join('')
+      .trim();
+
+    if (!mainText) throw new Error('Empty GTX result');
+
+    if (includeDict && Array.isArray(data[1]) && data[1].length > 0) {
+      const dictLines = [];
+      for (const entry of data[1].slice(0, 3)) {
+        if (Array.isArray(entry) && entry[0] && Array.isArray(entry[1])) {
+          const words = entry[1].filter((w) => typeof w === 'string').slice(0, 4);
+          if (words.length > 0) {
+            dictLines.push(`• ${entry[0]}：${words.join('、')}`);
+          }
+        }
+      }
+      if (dictLines.length > 0) {
+        return `${mainText}\n${dictLines.join('\n')}`;
+      }
+    }
+
+    return mainText;
+  }
+
+  async function translateViaLingva(clean, tgtCode) {
+    const lingvaTarget =
+      tgtCode === 'zh-TW' ? 'zh_HANT' :
+      tgtCode === 'zh-CN' ? 'zh' :
+      tgtCode === 'pt-PT' ? 'pt' : 'en';
+
+    const mirrors = [
+      'https://lingva.ml',
+      'https://translate.plausibility.cloud'
+    ];
+
+    for (const host of mirrors) {
+      try {
+        const url = `${host}/api/v1/auto/${lingvaTarget}/${encodeURIComponent(clean)}`;
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (data && data.translation) return data.translation.trim();
+      } catch (_) {}
+    }
+    throw new Error('Lingva mirrors unavailable');
+  }
+
+  async function translateViaMyMemory(clean, tgtCode) {
     let srcCode = detectSourceLangForFreeApi(clean);
     if (srcCode === tgtCode) srcCode = 'en';
 
-    // MyMemory query limit is ~500 bytes per call; split long paragraphs by sentence
     const chunks = [];
-    if (clean.length <= 380) {
+    if (clean.length <= 420) {
       chunks.push(clean);
     } else {
-      const sentences = clean.match(/[^.!?。！？]+[.!?。！？]*/g) || [clean];
+      const parts = clean.split(/(?<=[.!?。！？])\s+/);
       let buf = '';
-      for (const s of sentences) {
-        if ((buf + ' ' + s).length > 380 && buf) {
+      for (const s of parts) {
+        if ((buf + ' ' + s).length > 420 && buf) {
           chunks.push(buf.trim());
           buf = s;
         } else {
@@ -113,17 +168,52 @@ window.TranslatorEngine = (function () {
     for (const chunk of chunks) {
       const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(srcCode + '|' + tgtCode)}`;
       const res = await fetch(url);
-      if (!res.ok) throw new Error('免 Key 翻譯服務暫時忙碌，建議於設定中填入免費 AI API Key');
+      if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
       const data = await res.json();
+      if (data && Number(data.responseStatus) === 429) {
+        throw new Error('MyMemory quota reached');
+      }
       const translated = data && data.responseData && data.responseData.translatedText;
-      if (!translated) throw new Error('無法取得翻譯結果');
+      if (!translated) throw new Error('Empty MyMemory response');
       results.push(translated);
     }
+    return results.join(' ');
+  }
 
-    return {
-      text: results.join(' '),
-      engine: '免 Key 基礎翻譯'
-    };
+  async function translateWithFreeFallback(text, targetLang, isWordLookup = false) {
+    const clean = text.trim();
+    if (!clean) return { text: '', engine: '' };
+
+    const tgtCode = mapTargetLangToCode(targetLang);
+
+    // Tier 1: Google GTX (high speed, full paragraph support + dictionary POS for words)
+    try {
+      const gtxText = await translateViaGoogleGtx(clean, tgtCode, isWordLookup);
+      return {
+        text: gtxText,
+        engine: '免 Key 快速翻譯 (Google)'
+      };
+    } catch (_) {}
+
+    // Tier 2: Lingva public mirrors
+    try {
+      const lvText = await translateViaLingva(clean, tgtCode);
+      return {
+        text: lvText,
+        engine: '免 Key 備援翻譯 (Lingva)'
+      };
+    } catch (_) {}
+
+    // Tier 3: MyMemory fallback
+    try {
+      const mmText = await translateViaMyMemory(clean, tgtCode);
+      return {
+        text: mmText,
+        engine: '免 Key 備援翻譯 (MyMemory)'
+      };
+    } catch (_) {}
+
+    throw new Error('所有免 Key 翻譯線路暫時忙碌，建議於右上角「⚙️ AI / 外觀」填入免費 Groq 或智譜 GLM API Key');
   }
 
   // Call OpenAI-compatible Chat Completions (direct browser fetch first, automatic server proxy fallback)
@@ -205,12 +295,12 @@ window.TranslatorEngine = (function () {
     const trimmed = selectedText.trim();
     if (!trimmed) return { text: '', engine: '' };
 
-    if (!isAiConfigured(settings)) {
-      return await translateWithFreeFallback(trimmed, targetLang);
-    }
-
     const wordCount = trimmed.split(/\s+/).length;
     const isShortTerm = wordCount <= 4 && trimmed.length <= 36;
+
+    if (!isAiConfigured(settings)) {
+      return await translateWithFreeFallback(trimmed, targetLang, wordCount <= 2 && trimmed.length <= 24);
+    }
 
     const systemPrompt = isShortTerm
       ? `你是一位精通多國語言（含英文、葡文、日文與${targetLang}）的專業閱讀詞典助手。請針對使用者選取的單字或片語，輸出精簡實用的查詞卡（使用${targetLang}）：

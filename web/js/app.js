@@ -240,6 +240,12 @@
         toggleOrTranslateSingleParagraph(pIdx);
       });
 
+      block.querySelector('.para-translation').addEventListener('click', (e) => {
+        if (e.currentTarget.dataset.failed === '1') {
+          toggleOrTranslateSingleParagraph(pIdx, true);
+        }
+      });
+
       container.appendChild(block);
     });
 
@@ -294,6 +300,8 @@
         const latestBox = $(`para-trans-${paraIndex}`);
         if (latestBox) {
           latestBox.classList.remove('loading');
+          delete latestBox.dataset.failed;
+          latestBox.style.cursor = '';
           latestBox.textContent = res.text;
         }
         const btn = document.querySelector(`[data-trans-idx="${paraIndex}"]`);
@@ -301,7 +309,9 @@
       }
     } catch (err) {
       transBox.classList.remove('loading');
-      transBox.textContent = '⚠️ 翻譯失敗：' + err.message;
+      transBox.dataset.failed = '1';
+      transBox.style.cursor = 'pointer';
+      transBox.textContent = '⚠️ 翻譯失敗（點擊此處重試）：' + err.message;
     }
   }
 
@@ -331,6 +341,7 @@
           continue;
         }
         await toggleOrTranslateSingleParagraph(i, true);
+        await new Promise((r) => setTimeout(r, 120));
       }
     } finally {
       stateUI.batchTranslating = false;
