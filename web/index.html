@@ -161,40 +161,6 @@
               <button class="icon-btn" id="toggleTypoMenuBtn" title="字級、版寬、對齊與護眼主題">
                 <span style="font-family:Georgia,serif;font-weight:700;font-size:14px;">Aa</span>
               </button>
-              <div class="typo-popover" id="typoPopover">
-                <div class="typo-row">
-                  <span class="typo-label">字體大小</span>
-                  <div class="typo-stepper">
-                    <button class="mini-btn" id="quickFontDecBtn">A−</button>
-                    <span id="fontSizeReadout" class="typo-val">19px</span>
-                    <button class="mini-btn" id="quickFontIncBtn">A+</button>
-                  </div>
-                </div>
-                <div class="typo-row">
-                  <span class="typo-label">護眼主題</span>
-                  <div class="typo-dots">
-                    <button class="theme-dot" data-set-theme="sepia" style="background:#f5efe2;" title="暖陽羊皮紙"></button>
-                    <button class="theme-dot" data-set-theme="light" style="background:#ffffff;" title="晨曦純淨白"></button>
-                    <button class="theme-dot" data-set-theme="sage" style="background:#e5efe8;" title="松霧護眼綠"></button>
-                    <button class="theme-dot" data-set-theme="dark" style="background:#151a22;" title="星夜深色"></button>
-                  </div>
-                </div>
-                <div class="typo-row">
-                  <span class="typo-label">版面寬度</span>
-                  <div class="segmented-control compact" id="pageWidthGroup">
-                    <button class="seg-btn" data-width="660px">專注</button>
-                    <button class="seg-btn active" data-width="780px">標準</button>
-                    <button class="seg-btn" data-width="940px">寬版</button>
-                  </div>
-                </div>
-                <div class="typo-row">
-                  <span class="typo-label">段落對齊</span>
-                  <div class="segmented-control compact" id="textAlignGroup">
-                    <button class="seg-btn active" data-align="justify">書籍齊行</button>
-                    <button class="seg-btn" data-align="left">自然靠左</button>
-                  </div>
-                </div>
-              </div>
             </div>
 
             <!-- Focus Fullscreen Toggle -->
@@ -304,6 +270,47 @@
     <div class="popover-footer">
       <button class="mini-btn accent-outline" id="popoverAiExplainBtn">✨ AI 語境與文法拆解</button>
       <span class="engine-tag" id="popoverEngineTag"></span>
+    </div>
+  </div>
+
+  <!-- Quick Aa Typography Popover (placed at body root so backdrop-filter ancestors never break position:fixed on mobile) -->
+  <div class="typo-backdrop" id="typoBackdrop"></div>
+  <div class="typo-popover" id="typoPopover" role="dialog" aria-label="閱讀排版設定">
+    <div class="typo-sheet-header">
+      <span>排版與主題</span>
+      <button class="mini-btn" id="closeTypoMenuBtn" aria-label="關閉">✕</button>
+    </div>
+    <div class="typo-row">
+      <span class="typo-label">字體大小</span>
+      <div class="typo-stepper">
+        <button class="mini-btn typo-step-btn" id="quickFontDecBtn">A−</button>
+        <span id="fontSizeReadout" class="typo-val">19px</span>
+        <button class="mini-btn typo-step-btn" id="quickFontIncBtn">A+</button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <span class="typo-label">護眼主題</span>
+      <div class="typo-dots">
+        <button class="theme-dot" data-set-theme="sepia" style="background:#f5efe2;" title="羊皮紙"></button>
+        <button class="theme-dot" data-set-theme="light" style="background:#ffffff;" title="純淨白"></button>
+        <button class="theme-dot" data-set-theme="sage" style="background:#e5efe8;" title="松霧綠"></button>
+        <button class="theme-dot" data-set-theme="dark" style="background:#151a22;" title="星夜黑"></button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <span class="typo-label">版面寬度</span>
+      <div class="segmented-control compact" id="pageWidthGroup">
+        <button class="seg-btn" data-width="660px">專注</button>
+        <button class="seg-btn active" data-width="780px">標準</button>
+        <button class="seg-btn" data-width="940px">寬版</button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <span class="typo-label">段落對齊</span>
+      <div class="segmented-control compact" id="textAlignGroup">
+        <button class="seg-btn active" data-align="justify">書籍齊行</button>
+        <button class="seg-btn" data-align="left">自然靠左</button>
+      </div>
     </div>
   </div>
 

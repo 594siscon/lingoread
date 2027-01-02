@@ -128,6 +128,7 @@
 
     hideSelectionPopover();
     $('typoPopover')?.classList.remove('open');
+    $('typoBackdrop')?.classList.remove('open');
 
     if (viewName === 'library') renderLibrary();
     if (viewName === 'vocab') renderVocab();
@@ -930,15 +931,61 @@
       applyDisplayModeToDom();
     });
 
-    // Quick Aa Typography Popover
+    // Quick Aa Typography Popover (viewport-safe on both desktop & mobile)
+    function closeTypoMenu() {
+      $('typoPopover')?.classList.remove('open');
+      $('typoBackdrop')?.classList.remove('open');
+    }
+
+    function positionTypoPopoverDesktop() {
+      const pop = $('typoPopover');
+      const btn = $('toggleTypoMenuBtn');
+      if (!pop || !btn) return;
+      if (window.innerWidth <= 767) {
+        pop.style.left = '';
+        pop.style.right = '';
+        pop.style.top = '';
+        return;
+      }
+      const rect = btn.getBoundingClientRect();
+      const popWidth = 282;
+      let left = rect.right - popWidth;
+      left = Math.max(12, Math.min(left, window.innerWidth - popWidth - 12));
+      const top = Math.min(rect.bottom + 8, window.innerHeight - 260);
+      pop.style.left = `${left}px`;
+      pop.style.right = 'auto';
+      pop.style.top = `${Math.max(12, top)}px`;
+    }
+
     $('toggleTypoMenuBtn')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      $('typoPopover').classList.toggle('open');
+      const pop = $('typoPopover');
+      const willOpen = !pop.classList.contains('open');
+      if (willOpen) {
+        hideSelectionPopover();
+        positionTypoPopoverDesktop();
+        pop.classList.add('open');
+        if (window.innerWidth <= 767) {
+          $('typoBackdrop')?.classList.add('open');
+        }
+      } else {
+        closeTypoMenu();
+      }
     });
 
+    $('closeTypoMenuBtn')?.addEventListener('click', closeTypoMenu);
+    $('typoBackdrop')?.addEventListener('click', closeTypoMenu);
+
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('.typo-dropdown-wrap')) {
-        $('typoPopover')?.classList.remove('open');
+      if (!e.target.closest('#typoPopover') && !e.target.closest('#toggleTypoMenuBtn')) {
+        closeTypoMenu();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      if ($('typoPopover')?.classList.contains('open')) {
+        positionTypoPopoverDesktop();
+        $('typoBackdrop')?.classList.toggle('open', window.innerWidth <= 767);
       }
     });
 
@@ -980,7 +1027,7 @@
       if (e.key === 'Escape') {
         if (stateUI.focusMode) setFocusMode(false);
         hideSelectionPopover();
-        $('typoPopover')?.classList.remove('open');
+        closeTypoMenu();
       }
     });
 
@@ -998,12 +1045,12 @@
 
     // Word/Phrase Selection Events (Mouse & Mobile Touch)
     document.addEventListener('mouseup', (e) => {
-      if (e.target.closest('#selectionPopover')) return;
+      if (e.target.closest('#selectionPopover') || e.target.closest('#typoPopover')) return;
       setTimeout(handleSelectionChange, 30);
     });
 
     document.addEventListener('touchend', (e) => {
-      if (e.target.closest('#selectionPopover')) return;
+      if (e.target.closest('#selectionPopover') || e.target.closest('#typoPopover')) return;
       if (selectionDebounce) clearTimeout(selectionDebounce);
       selectionDebounce = setTimeout(handleSelectionChange, 220);
     });
